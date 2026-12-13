@@ -50,6 +50,8 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      status_checks: ${{ steps.suite-count.outputs.status_checks }}
 
     steps:
       - name: Checkout
@@ -94,7 +96,11 @@ jobs:
           fi
 
       - name: Coverage
-        run: nix develop --command pnpm test:coverage
+        run: nix develop --command pnpm test:coverage --reporter=json --outputFile=vitest-report.json
+
+      - name: Count unit test suites
+        id: suite-count
+        run: nix develop --command pnpm exec tsx scripts/status/suite-count.ts vitest-report.json >> "$GITHUB_OUTPUT"
 
       - name: Verify package boundary
         run: nix develop --command pnpm package:verify
@@ -134,7 +140,9 @@ jobs:
       # expects is present. A row is added here once it is `implemented` and a
       # test in this repository measures it directly.
       - name: Write status checks
-        run: echo '[]' > status-checks.json
+        env:
+          STATUS_CHECKS: ${{ needs.ci.outputs.status_checks }}
+        run: printf '%s\n' "${STATUS_CHECKS:-[]}" > status-checks.json
 
       - name: Publish status
         uses: nerima-games/mc-compose/.github/actions/status-publish@cae54a6f4d54f2f2ac30c44508d6259a02f12f28
