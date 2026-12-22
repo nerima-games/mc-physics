@@ -14,5 +14,8 @@ overrides:
   launch-editor: 2.14.2
   shell-quote: 1.11.0
   source-map-js: 1.2.2
-  vite: 7.3.7
+  # pnpm audit: GHSA-p4f5-76q4-ffq7
+  vite: 7.3.8
+  # pnpm audit: GHSA-rfgr-cjwv-66j6
+  semver: 7.8.6
   '@vitest/mocker': 4.1.12
