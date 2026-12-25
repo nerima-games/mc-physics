@@ -185,6 +185,7 @@ const resolveBodyWithValidatedOptions = (
     initialBox.success,
     { blocked: false, position: body.y, velocity: body.vy },
     validDeltaTime,
+    { dx: body.vx * validDeltaTime, dz: body.vz * validDeltaTime },
   )
   if (Result.isFailure(vertical)) {
     return Result.fail(vertical.failure)

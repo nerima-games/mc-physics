@@ -99,11 +99,45 @@ export const clampAxis = <AxisPosition extends PositionAxis | CentreY>(
   return Result.succeed(validState)
 }
 
+/** How far the body moved sideways in the step being resolved. */
+type HorizontalDisplacement = Readonly<{ dx: number; dz: number }>
+
+const NO_HORIZONTAL_DISPLACEMENT: HorizontalDisplacement = { dx: 0, dz: 0 }
+
+/**
+ * Did the block already overlap the body on one axis before it moved sideways?
+ *
+ * A step at least as long as the body is wide leaves no overlap between the old
+ * and new boxes, so it says nothing about the surface under the new one. Every
+ * block counts on such an axis; otherwise a flat floor would stop being one.
+ */
+const overlappedBefore = (
+  bodyMin: number,
+  bodyMax: number,
+  blockMin: number,
+  blockMax: number,
+  moved: number,
+): boolean =>
+  Math.abs(moved) + CONTACT_EPSILON + CONTACT_EPSILON >= bodyMax - bodyMin ||
+  Math.min(bodyMax - moved, blockMax) - Math.max(bodyMin - moved, blockMin) > CONTACT_EPSILON
+
+/**
+ * Was the block already over or under the body before it moved sideways?
+ *
+ * `box` holds the position after the whole step, so pressing against a wall
+ * leaves it inside the wall. Such a block is for the horizontal phases to
+ * resolve. See docs/design-notes.md P-9 (9-8).
+ */
+const sharedColumnBefore = (box: AABB, block: AABB, { dx, dz }: HorizontalDisplacement): boolean =>
+  overlappedBefore(box.minX, box.maxX, block.minX, block.maxX, dx) &&
+  overlappedBefore(box.minZ, box.maxZ, block.minZ, block.maxZ, dz)
+
 export const resolveVertical = (
   options: ResolveOptions,
   box: AABB,
   state: AxisState<CentreY>,
   deltaTime: DeltaTimeSecs,
+  displacement: HorizontalDisplacement = NO_HORIZONTAL_DISPLACEMENT,
 ): Result.Result<AxisState<CentreY>, ResolveError> => {
   const velocitySnapshot = state.velocity
   const deltaSnapshot = deltaTime
@@ -135,7 +169,11 @@ export const resolveVertical = (
     let floorTop = Number.NEGATIVE_INFINITY
     let floorCell: readonly [number, number, number] = [0, 0, 0]
     const visited = forEachCollidingBlock(options, box, (block) => {
-      if (block.maxY - box.minY <= checkedReach.success && block.maxY > floorTop) {
+      if (
+        block.maxY - box.minY <= checkedReach.success &&
+        block.maxY > floorTop &&
+        sharedColumnBefore(box, block, displacement)
+      ) {
         floorTop = block.maxY
         floorCell = [Math.floor(block.minX), Math.floor(block.minY), Math.floor(block.minZ)]
       }
@@ -174,7 +212,7 @@ export const resolveVertical = (
   }
   let ceiling = Number.POSITIVE_INFINITY
   const visited = forEachCollidingBlock(options, box, (block) => {
-    if (box.maxY - block.minY <= checkedReach.success) {
+    if (box.maxY - block.minY <= checkedReach.success && sharedColumnBefore(box, block, displacement)) {
       ceiling = Math.min(ceiling, block.minY)
     }
   })
