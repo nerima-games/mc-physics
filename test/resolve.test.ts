@@ -2427,6 +2427,122 @@ describe('a wall is not a ceiling: rising while pressed against one (P-9 9-8)', 
   })
 })
 
+describe('a wall is not a floor: coming down while pressed against one (P-9 9-8)', () => {
+  const WALK_SPEED = 4.317
+  const STEP_HEIGHT = 0.6
+  const JUMP_SPEED = 5
+  const footOf = (body: Body): number => Number(body.y) - Number(HALF_H)
+
+  /** Ground up to y = 1 with a wall of `height` blocks filling x >= 1. */
+  const wallWorld = (height: number): ResolveOptions =>
+    withWorld((bx, by) => by <= 0 || (bx >= 1 && by <= height), { stepHeight: STEP_HEIGHT })
+
+  const pressIntoWall = (start: Body, delta: ReturnType<typeof DeltaTimeSecs>, options: ResolveOptions) => {
+    let current = stepBody(start, delta, options)
+    for (let frame = 1; frame < Math.ceil(4 / Number(delta)); frame += 1) {
+      current = stepBody({ ...current.body, vx: WALK_SPEED }, delta, options)
+    }
+    return current
+  }
+
+  it.each([
+    { height: 2, rawDelta: MAX_DELTA_SECS },
+    { height: 3, rawDelta: MAX_DELTA_SECS },
+    { height: 4, rawDelta: MAX_DELTA_SECS },
+    { height: 10, rawDelta: MAX_DELTA_SECS },
+    { height: 2, rawDelta: 1 / 60 },
+    { height: 3, rawDelta: 1 / 60 },
+    { height: 4, rawDelta: 1 / 60 },
+    { height: 10, rawDelta: 1 / 60 },
+  ])('comes back to the ground after jumping at a wall of $height (dt $rawDelta)', ({ height, rawDelta }) => {
+    const jumping = standingOn(0, { vx: WALK_SPEED, vy: JUMP_SPEED, x: 1 - Number(HALF_W) })
+
+    const settled = pressIntoWall(jumping, DeltaTimeSecs(rawDelta), wallWorld(height))
+
+    expect(settled.isGrounded).toBe(true)
+    expect(footOf(settled.body)).toBeCloseTo(1, 9)
+    expect(settled.body.x).toBeCloseTo(1 - Number(HALF_W), 9)
+  })
+
+  it.each([MAX_DELTA_SECS, 1 / 60])('still jumps onto a wall one block high (dt %d)', (rawDelta) => {
+    const jumping = standingOn(0, { vx: WALK_SPEED, vy: JUMP_SPEED, x: 1 - Number(HALF_W) })
+
+    const settled = pressIntoWall(jumping, DeltaTimeSecs(rawDelta), wallWorld(1))
+
+    expect(settled.isGrounded).toBe(true)
+    expect(footOf(settled.body)).toBeCloseTo(2, 9)
+    expect(settled.body.x).toBeGreaterThan(1)
+  })
+
+  it.each([MAX_DELTA_SECS, 1 / 60])('falls past every seam of a tall wall (dt %d)', (rawDelta) => {
+    const falling = standingOn(0, { vx: WALK_SPEED, x: 1 - Number(HALF_W), y: CentreY(5.3 + Number(HALF_H)) })
+
+    const settled = pressIntoWall(falling, DeltaTimeSecs(rawDelta), wallWorld(10))
+
+    expect(settled.isGrounded).toBe(true)
+    expect(footOf(settled.body)).toBeCloseTo(1, 9)
+  })
+
+  it.each([
+    { name: '+X', vx: WALK_SPEED, vz: 0, x: 1 - Number(HALF_W), z: 0.5 },
+    { name: '-X', vx: -WALK_SPEED, vz: 0, x: Number(HALF_W), z: 0.5 },
+    { name: '+Z', vx: 0, vz: WALK_SPEED, x: 0.5, z: 1 - Number(HALF_W) },
+    { name: '-Z', vx: 0, vz: -WALK_SPEED, x: 0.5, z: Number(HALF_W) },
+    { name: 'the -X-Z corner', vx: -WALK_SPEED, vz: -WALK_SPEED, x: Number(HALF_W), z: Number(HALF_W) },
+  ])('passes the seam between two wall blocks when pressed into $name', ({ vx, vz, x, z }) => {
+    const options = withWorld((bx, by, bz) => by <= 0 || bx !== 0 || bz !== 0)
+    const footAboveSeam = 3 + 0.01 + Number(HALF_H)
+
+    const stepped = stepBody(bodyAt(x, footAboveSeam, z, vx, -JUMP_SPEED, vz), DT, options, { gravityY: 0 })
+
+    expect(stepped.body.y).toBeCloseTo(footAboveSeam - JUMP_SPEED * Number(DT), 9)
+    expect(stepped.body.vy).toBe(-JUMP_SPEED)
+    expect(stepped.body.x).toBeCloseTo(x, 9)
+    expect(stepped.body.z).toBeCloseTo(z, 9)
+    expect(stepped.isGrounded).toBe(false)
+  })
+
+  it('lands on a ledge entered in the same step only by stepping up onto it', () => {
+    const ledge: SolidPredicate = (bx, by) => by <= 0 || (bx >= 1 && by === 1)
+    const falling = bodyAt(0.69, 2.01 + Number(HALF_H), 0.5, 3, -JUMP_SPEED, 0)
+
+    const stepped = stepBody(falling, DT, withWorld(ledge, { stepHeight: STEP_HEIGHT }))
+    const blocked = stepBody(falling, DT, withWorld(ledge))
+
+    expect(footOf(stepped.body)).toBeCloseTo(2, 9)
+    expect(stepped.body.vx).toBe(3)
+    expect(stepped.isGrounded).toBe(true)
+    expect(footOf(blocked.body)).toBeLessThan(2)
+    expect(blocked.body.x).toBeCloseTo(1 - Number(HALF_W), 9)
+    expect(blocked.isGrounded).toBe(false)
+  })
+
+  it.each([
+    { surface: 'floor', vx: 8, vy: -6, vz: 0 },
+    { surface: 'floor', vx: 0, vy: -6, vz: -8 },
+    { surface: 'ceiling', vx: 8, vy: 6, vz: 0 },
+    { surface: 'ceiling', vx: 0, vy: 6, vz: -8 },
+  ])('a small body crossing more than its own width still stops at a flat $surface ($vx, $vz)', ({ vx, vy, vz }) => {
+    const half = 0.125
+    const isSolid: SolidPredicate = (_bx, by) => by <= 0 || by >= 5
+    const options = withWorld(isSolid, { halfHeight: half, halfWidth: half })
+    const delta = DeltaTimeSecs(MAX_DELTA_SECS)
+    const contact = vy < 0 ? 1 + half : 5 - half
+
+    // Contact comes at 90% of a step, so some offsets leave the old column before reaching the surface.
+    const startY = contact - vy * MAX_DELTA_SECS * 6.9
+    for (let offset = 0; offset < 1; offset += 0.01) {
+      let current = stepBody(bodyAt(offset, startY, offset, vx, vy, vz), delta, options, { gravityY: 0 })
+      for (let frame = 0; frame < 12; frame += 1) {
+        current = stepBody(current.body, delta, options, { gravityY: 0 })
+      }
+      expect(Number(current.body.y)).toBeCloseTo(contact, 9)
+      expect(current.body.vx).toBe(vx)
+      expect(current.body.vz).toBe(vz)
+    }
+  })
+})
+
 // ---------------------------------------------------------------------------
 // RESTING CONTACT — physics-resting-contact-is-not-a-collision (P-6)
 // ---------------------------------------------------------------------------
