@@ -125,6 +125,38 @@ const sweepAxisComponents = (
   { axis: 'z', delta: delta.dz, max: bounds.maxZ, min: bounds.minZ, origin: start.z },
 ]
 
+/** When and through which axis a moving centre enters `bounds`, or null when it does not within the step. */
+const firstContact = (start: Body, delta: Vec3Delta, bounds: ExpandedBlockBounds): SweepHit | null => {
+  let entry = Number.NEGATIVE_INFINITY
+  let exit = Number.POSITIVE_INFINITY
+  let entryAxis: SweepAxis = 'y'
+  for (const component of sweepAxisComponents(start, delta, bounds)) {
+    if (Math.abs(component.delta) <= CONTACT_EPSILON) {
+      if (component.origin < component.min - CONTACT_EPSILON || component.origin > component.max + CONTACT_EPSILON) {
+        return null
+      }
+    } else {
+      const first = (component.min - component.origin) / component.delta
+      const second = (component.max - component.origin) / component.delta
+      const axisEntry = Math.min(first, second)
+      if (axisEntry > entry + CONTACT_EPSILON) {
+        entry = axisEntry
+        entryAxis = component.axis
+      }
+      exit = Math.min(exit, Math.max(first, second))
+    }
+  }
+  if (
+    entry > exit + CONTACT_EPSILON
+    || exit < 0
+    || entry < -CONTACT_EPSILON
+    || entry >= 1 - CONTACT_EPSILON
+  ) {
+    return null
+  }
+  return { axis: entryAxis, time: Math.max(0, entry) }
+}
+
 /**
  * The first contact on the way from `start` to `end`, or null when the endpoint
  * resolver can settle every contact by itself.
@@ -150,9 +182,7 @@ const sweptHit = (
   if (Result.isFailure(endBox)) {
     return Result.fail(endBox.failure)
   }
-  let nearestTime = 0
-  let nearestAxis: SweepAxis = 'y'
-  let hasNearest = false
+  let nearest: SweepHit | null = null
   let needsSweep = false
 
   const candidates = forEachSweptCandidate(start, end, options, (block) => {
@@ -179,54 +209,23 @@ const sweptHit = (
       return
     }
 
-    let entry = Number.NEGATIVE_INFINITY
-    let exit = Number.POSITIVE_INFINITY
-    let entryAxis: SweepAxis = 'y'
-    let misses = false
-    for (const component of sweepAxisComponents(start, delta, bounds)) {
-      if (Math.abs(component.delta) <= CONTACT_EPSILON) {
-        if (component.origin < component.min - CONTACT_EPSILON || component.origin > component.max + CONTACT_EPSILON) {
-          misses = true
-          break
-        }
-      } else {
-        const first = (component.min - component.origin) / component.delta
-        const second = (component.max - component.origin) / component.delta
-        const axisEntry = Math.min(first, second)
-        const axisExit = Math.max(first, second)
-        if (axisEntry > entry + CONTACT_EPSILON) {
-          entry = axisEntry
-          entryAxis = component.axis
-        }
-        exit = Math.min(exit, axisExit)
-      }
-    }
-
-    if (
-      misses
-      || entry > exit + CONTACT_EPSILON
-      || exit < 0
-      || entry < -CONTACT_EPSILON
-      || entry >= 1 - CONTACT_EPSILON
-    ) {
+    const contact = firstContact(start, delta, bounds)
+    if (contact === null) {
       return
     }
 
-    if (!collidesWith(endBox.success, block) || (clearsItsWidth && entryAxis !== 'y')) {
+    if (!collidesWith(endBox.success, block) || (clearsItsWidth && contact.axis !== 'y')) {
       needsSweep = true
     }
-    const hitTime = Math.max(0, entry)
     if (
-      !hasNearest
-      || hitTime < nearestTime - CONTACT_EPSILON
+      nearest === null
+      || contact.time < nearest.time - CONTACT_EPSILON
       || (
-        Math.abs(hitTime - nearestTime) <= CONTACT_EPSILON
-        && axisPriority(entryAxis) < axisPriority(nearestAxis)
+        Math.abs(contact.time - nearest.time) <= CONTACT_EPSILON
+        && axisPriority(contact.axis) < axisPriority(nearest.axis)
       )
     ) {
-      nearestTime = hitTime
-      nearestAxis = entryAxis
-      hasNearest = true
+      nearest = contact
     }
   })
   if (Result.isFailure(candidates)) {
@@ -235,7 +234,7 @@ const sweptHit = (
   if (!needsSweep) {
     return Result.succeed(null)
   }
-  return Result.succeed({ axis: nearestAxis, time: nearestTime })
+  return Result.succeed(nearest)
 }
 
 export const DIAMETER_FACTOR: number = 1 + 1
