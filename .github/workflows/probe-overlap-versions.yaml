@@ -1,0 +1,58 @@
+name: Probe overlap by version
+
+on:
+  push:
+    branches: [takeokunn-probe-overlap-versions]
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: "pnpm"
+
+      - name: Configure GitHub Packages authentication
+        run: pnpm config set --location=global //npm.pkg.github.com/:_authToken "$NODE_AUTH_TOKEN"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Compare versions
+        run: |
+          set -euo pipefail
+          roots=()
+          for pair in \
+            0.6.0:v0.6.0 \
+            0.6.1:v0.6.1 \
+            pr68:6d10349a70b1e16608ea6d8799942e11dfb6837e \
+            pr69:ec85d7974c770bb556313a708adf3dd7370beba1 \
+            pr70:ae9b21de6bbc9ec969b5a92a51f15a1f1113a0c8 \
+            pr72:265f14d72b3bbf8148935b9a4ad5a84f83d49340
+          do
+            root="$PWD/probe/versions/${pair%%:*}"
+            mkdir -p "$root"
+            git archive "${pair#*:}" src package.json | tar -x -C "$root"
+            ln -s "$PWD/node_modules" "$root/node_modules"
+            grep '"version"' "$root/package.json"
+            roots+=("$root")
+          done
+          pnpm exec tsx probe/overlap-versions.mts 8 "${roots[@]}"
