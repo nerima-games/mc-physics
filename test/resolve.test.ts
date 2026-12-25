@@ -1910,6 +1910,94 @@ describe('the axis order is Y, then X, then Z', () => {
       expect(stepped.body.y).toBe(restingCentre(0))
   })
 
+  describe.each([
+    { name: '+X', vx: 1, vz: 0, x: 1 - Number(HALF_W), z: 0.5, isStep: (bx: number, _bz: number) => bx >= 1 },
+    { name: '-X', vx: -1, vz: 0, x: Number(HALF_W), z: 0.5, isStep: (bx: number, _bz: number) => bx <= -1 },
+    { name: '+Z', vx: 0, vz: 1, x: 0.5, z: 1 - Number(HALF_W), isStep: (_bx: number, bz: number) => bz >= 1 },
+    { name: '-Z', vx: 0, vz: -1, x: 0.5, z: Number(HALF_W), isStep: (_bx: number, bz: number) => bz <= -1 },
+  ])('a step out from under a ceiling towards $name', ({ vx, vz, x, z, isStep }) => {
+    const leaving = (step: { readonly shape: 'full' | 'slab'; readonly stepHeight: number }, ceilingCell: number) => {
+      const isStepCell = (bx: number, by: number, bz: number): boolean => by === 1 && isStep(bx, bz)
+      const isSolid: SolidPredicate = (bx, by, bz) =>
+        by <= 0 || isStepCell(bx, by, bz) || (by === ceilingCell && !isStep(bx, bz))
+      const options = withWorld(isSolid, {
+        blockPropertiesAt: (bx, by, bz) => {
+          if (!isSolid(bx, by, bz)) {
+            return null
+          }
+          if (isStepCell(bx, by, bz)) {
+            return propertiesFor(step.shape)
+          }
+          return FULL_BLOCK_PROPERTIES
+        },
+        stepHeight: step.stepHeight,
+      })
+      return stepBody(
+        standingOn(0, { vx: vx * REFERENCE_TOP_SPEED, vz: vz * REFERENCE_TOP_SPEED, x, z }),
+        DT,
+        options,
+      )
+    }
+
+    it.each([
+      { shape: 'slab', stepHeight: 0.6 },
+      { shape: 'full', stepHeight: 1 },
+    ] as const)('stays in front of a $shape block while the ceiling is too low (step height $stepHeight)', (step) => {
+      const stopped = leaving(step, 3)
+
+      expect(stopped.body.y).toBe(restingCentre(0))
+      expect(stopped.body.x).toBeCloseTo(x, 9)
+      expect(stopped.body.z).toBeCloseTo(z, 9)
+      expect(stopped.isGrounded).toBe(true)
+    })
+
+    it.each([
+      { shape: 'slab', stepHeight: 0.6, top: 1.5 },
+      { shape: 'full', stepHeight: 1, top: 2 },
+    ] as const)('climbs a $shape block when the ceiling leaves room (step height $stepHeight)', ({ top, ...step }) => {
+      const climbed = leaving(step, 4)
+
+      expect(climbed.body.y).toBeCloseTo(top + Number(HALF_H), 9)
+      expect(climbed.body.x).toBeCloseTo(x + vx * REFERENCE_TOP_SPEED * DT, 9)
+      expect(climbed.body.z).toBeCloseTo(z + vz * REFERENCE_TOP_SPEED * DT, 9)
+      expect(climbed.isGrounded).toBe(true)
+    })
+  })
+
+  it('PROPERTY: a body stepping up and down under low ceilings never ends a step inside a block', () => {
+    const horizontalSpeed = fc.double({ min: -6, max: 6, noNaN: true, noDefaultInfinity: true })
+    const column = fc.record({ clearance: fc.integer({ min: 2, max: 4 }), floor: fc.integer({ min: 0, max: 3 }) })
+    fc.assert(
+      fc.property(
+        fc.array(column, { minLength: 3, maxLength: 8 }),
+        horizontalSpeed,
+        horizontalSpeed,
+        fc.double({ min: MIN_DELTA_SECS, max: MAX_DELTA_SECS, noNaN: true, noDefaultInfinity: true }),
+        (columns, vx, vz, rawDelta) => {
+          const columnAt = (bx: number, bz: number) => {
+            const index = (((bx * 7 + bz * 13) % columns.length) + columns.length) % columns.length
+            return columns[index] ?? { clearance: 2, floor: 0 }
+          }
+          const isSolid: SolidPredicate = (bx, by, bz) => {
+            const { clearance, floor } = columnAt(bx, bz)
+            return by <= floor || by > floor + clearance
+          }
+          const options = withWorld(isSolid, { stepHeight: 1 })
+          const delta = DeltaTimeSecs(rawDelta)
+          let current = standingOn(columnAt(0, 0).floor)
+          for (let frame = 0; frame < 60; frame += 1) {
+            current = stepBody(bodyFrom({ ...current, vx, vz }), delta, options).body
+            if (penetratesSomething(current, isSolid)) {
+              return false
+            }
+          }
+          return true
+        },
+      ),
+      { numRuns: 200 },
+    )
+  })
+
   it('rejects a step when the raised retry still collides on X', () => {
       const isSlab = (bx: number, by: number): boolean => bx === 1 && by === 1
       const isOverhead = (bx: number, by: number): boolean => bx === 1 && by === 2

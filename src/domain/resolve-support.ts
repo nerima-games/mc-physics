@@ -105,6 +105,16 @@ export const hasGroundSupportWithinStep = (
   )
 }
 
+const overlapsBlock = (options: ResolveOptions, box: AABB): Result.Result<boolean, ResolveError> => {
+  let overlaps = false
+  return Result.map(
+    forEachCollidingBlock(options, box, () => {
+      overlaps = true
+    }),
+    () => overlaps,
+  )
+}
+
 export const tryStepUp = (
   body: Body,
   resolvedY: CentreY,
@@ -190,13 +200,22 @@ export const tryStepUp = (
     return Result.succeed(null)
   }
 
-  return Result.map(CentreY.result(supportTop.success + options.halfHeight), (y): Body => ({
-    kind: 'dynamic',
-    vx: raisedX.success.velocity,
-    vy: checkedVelocity.success,
-    vz: raisedZ.success.velocity,
-    x: raisedX.success.position,
-    y,
-    z: raisedZ.success.position,
-  }))
+  return Result.flatMap(CentreY.result(supportTop.success + options.halfHeight), (y) =>
+    Result.flatMap(boxAt(options, raisedX.success.position, y, raisedZ.success.position), (steppedBox) =>
+      Result.map(overlapsBlock(options, steppedBox), (overlaps): Body | null => {
+        if (overlaps) {
+          return null
+        }
+        return {
+          kind: 'dynamic',
+          vx: raisedX.success.velocity,
+          vy: checkedVelocity.success,
+          vz: raisedZ.success.velocity,
+          x: raisedX.success.position,
+          y,
+          z: raisedZ.success.position,
+        }
+      }),
+    ),
+  )
 }
