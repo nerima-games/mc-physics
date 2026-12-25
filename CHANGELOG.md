@@ -1,5 +1,11 @@
 # @nerima-games/mc-physics
 
+## 0.6.1
+
+### Patch Changes
+
+- [#66](https://github.com/nerima-games/mc-physics/pull/66) [`d53bfc4`](https://github.com/nerima-games/mc-physics/commit/d53bfc41f04a4dbbf7e630c417314bbbf86179a7) Thanks [@takeokunn](https://github.com/takeokunn)! - Stop treating a wall as a ceiling or a floor. A body pressed against a wall no longer stops at the seam between two wall blocks, either while rising, for example on a ladder, or while coming down from a jump.
+
 ## 0.6.0
 
 ### Minor Changes
