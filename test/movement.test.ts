@@ -349,6 +349,11 @@ describe('surface movement profiles', () => {
     expect(Number(decayed.vy)).toBeCloseTo(4 * 0.05)
   })
 
+  it('gives the default coefficients when there is no surface block', () => {
+    expect(unwrapResult(movementCoefficientsForBlockId(null)))
+      .toStrictEqual(unwrapResult(movementCoefficientsForBlockId(BlockId(0))))
+  })
+
   it('exposes stable block coefficients for ladder, cobweb, soul sand, and ice IDs', () => {
     const ladder = unwrapResult(movementCoefficientsForBlockId(BlockId(18)))
     const web = unwrapResult(movementCoefficientsForBlockId(BlockId(19)))

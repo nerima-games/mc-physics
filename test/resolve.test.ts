@@ -2164,7 +2164,7 @@ describe('continuous collision for high-speed steps', () => {
       expect(stepped.body.vy).toBe(0)
   })
 
-  it('resolves a diagonal corner deterministically on both horizontal axes', () => {
+  it('stops on X at an exact diagonal corner and slides on along Z, deterministically', () => {
       const options = withWorld((bx, by, bz) => bx === 2 && by === 1 && bz === 2)
       const diagonal = standingOn(0, { vx: 100, vz: 100 })
 
@@ -2173,9 +2173,9 @@ describe('continuous collision for high-speed steps', () => {
 
       expect(first).toStrictEqual(second)
       expect(first.body.x).toBeCloseTo(2 - HALF_W, 12)
-      expect(first.body.z).toBeCloseTo(2 - HALF_W, 12)
+      expect(first.body.z).toBeCloseTo(diagonal.z + 100 * FAST_DT, 12)
       expect(first.body.vx).toBe(0)
-      expect(first.body.vz).toBe(0)
+      expect(first.body.vz).toBe(100)
   })
 
   it('selects the earliest hit rather than the first candidate returned by the world', () => {
@@ -2303,6 +2303,99 @@ describe('continuous collision for high-speed steps', () => {
       expect(stepped.body.y).toBeCloseTo(-1 + Number(HALF_H), 9)
       expect(stepped.body.vy).toBe(0)
       expect(stepped.isGrounded).toBe(true)
+  })
+
+  it.each([
+    { axis: 'x', side: 1 },
+    { axis: 'x', side: -1 },
+    { axis: 'z', side: 1 },
+    { axis: 'z', side: -1 },
+  ] as const)('falls past the seams of a wall it touches as fast as in open air (axis $axis, side $side)', ({ axis, side }) => {
+      const wall = withWorld((bx, _by, bz) => (axis === 'x' ? bx : bz) === side)
+      const face = side > 0 ? 1 : 0
+      const velocityAxis = axis === 'x' ? 'vx' : 'vz'
+      for (const press of [0, REFERENCE_TOP_SPEED]) {
+        let open: BodyInput = bodyAt(0.5, 90.95, 0.5)
+        let touching: BodyInput = { ...open, [axis]: face - side * HALF_W }
+        for (let step = 0; step < 60; step += 1) {
+          open = stepBody(open, DT, withWorld(() => false)).body
+          touching = stepBody({ ...touching, [velocityAxis]: press * side }, DT, wall).body
+
+          expect(touching.vy).toBe(open.vy)
+          expect(touching.y).toBeCloseTo(open.y, 9)
+          expect(touching[axis]).toBeCloseTo(face - side * HALF_W, 9)
+        }
+        expect(open.vy).toBeLessThan(-20)
+      }
+  })
+
+  it.each([
+    { along: 'x', across: 'z' },
+    { along: 'z', across: 'x' },
+  ] as const)('slides along $along past the seams of a wall it touches without stopping', ({ along, across }) => {
+      const options = withWorld((bx, _by, bz) => (across === 'x' ? bx : bz) === 1)
+      const speedAxis = along === 'x' ? 'vx' : 'vz'
+      for (const speed of [15.75, -40]) {
+        let body: BodyInput = { ...bodyAt(0.5, 1.9, 0.5), [across]: 1 - HALF_W, [speedAxis]: speed }
+        for (let step = 1; step <= 10; step += 1) {
+          ({ body } = stepBody(body, DT, options, { gravityY: 0 }))
+
+          expect(body[speedAxis]).toBe(speed)
+          expect(body[along]).toBeCloseTo(0.5 + speed * DT * step, 9)
+          expect(body[across]).toBeCloseTo(1 - HALF_W, 9)
+        }
+      }
+  })
+
+  it.each([
+    {
+      name: 'a rise under one block beside another',
+      halfWidth: 0.3,
+      halfHeight: 0.3,
+      deltaTime: 0.05,
+      start: bodyAt(0.7, 0.06283198855817318, -0.3, 6.631857238244265, 40, 0),
+      cubes: ['0,2,-1', '0,2,0', '1,1,-1'],
+      end: { x: 0.7 + 6.631857238244265 * 0.05, y: 0.7, z: -0.3 },
+    },
+    {
+      name: 'a rise against a touching ceiling towards a post',
+      halfWidth: 0.45,
+      halfHeight: 0.7,
+      deltaTime: 0.03844352027215064,
+      start: bodyAt(2.45, 2.3, 3.45, 22.0884416019544, 23.470662138424814, 0),
+      cubes: ['2,3,3', '3,1,2'],
+      post: '3,1,3',
+      end: { x: 2.925, y: 2.3, z: 3.45 },
+    },
+    {
+      name: 'a steep rise towards a wall',
+      halfWidth: 0.3,
+      halfHeight: 0.3,
+      deltaTime: 1 / 60,
+      start: bodyAt(-0.7, -0.3, 0.4375, 0, 95.34977339208126, 16),
+      cubes: ['-2,0,1', '-1,0,1', '-1,1,0'],
+      end: { x: -0.7, y: 0.7, z: 0.7 },
+    },
+  ])('stops below the ceiling while a block only touches the body: $name', ({ halfWidth, halfHeight, deltaTime, start, cubes, post, end }) => {
+      const cube = localShape({ minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1 })
+      const thinPost = localShape({ minX: 0.375, maxX: 0.625, minY: 0, maxY: 1, minZ: 0.375, maxZ: 0.625 })
+      const options = withWorld(() => false, {
+        halfWidth,
+        halfHeight,
+        stepHeight: 0.6,
+        blockShapeAt: (bx, by, bz) => {
+          const cell = `${bx},${by},${bz}`
+          if (cell === post) return thinPost
+          return cubes.includes(cell) ? cube : null
+        },
+      })
+
+      const { body } = stepBody(start, DeltaTimeSecs(deltaTime), options, { gravityY: 0 })
+
+      expect(body.x).toBeCloseTo(end.x, 9)
+      expect(body.y).toBeCloseTo(end.y, 9)
+      expect(body.z).toBeCloseTo(end.z, 9)
+      expect(body.vy).toBe(0)
   })
 
   it('property: a body that starts clear of every block ends clear of every block', () => {
