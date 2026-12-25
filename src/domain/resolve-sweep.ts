@@ -19,6 +19,11 @@ type SweepHit = {
   readonly axis: SweepAxis
 }
 
+type Contact = SweepHit & {
+  /** The centre rests on a face of the bounds and does not move across it, so the body slides past the block. */
+  readonly grazes: boolean
+}
+
 type SweepMotion = Readonly<{ readonly from: Body; readonly target: Body; readonly done: boolean }>
 
 type Vec3Delta = {
@@ -125,19 +130,19 @@ const sweepAxisComponents = (
   { axis: 'z', delta: delta.dz, max: bounds.maxZ, min: bounds.minZ, origin: start.z },
 ]
 
-/**
- * When and through which axis a moving centre enters `bounds`, or null when it does not within the step.
- * A centre that rests on a face and does not move across it stays outside: a body sliding along a wall
- * must not land on the seams between its blocks.
- */
-const firstContact = (start: Body, delta: Vec3Delta, bounds: ExpandedBlockBounds): SweepHit | null => {
+/** When and through which axis a moving centre reaches `bounds`, or null when it does not within the step. */
+const firstContact = (start: Body, delta: Vec3Delta, bounds: ExpandedBlockBounds): Contact | null => {
   let entry = Number.NEGATIVE_INFINITY
   let exit = Number.POSITIVE_INFINITY
   let entryAxis: SweepAxis = 'y'
+  let grazes = false
   for (const component of sweepAxisComponents(start, delta, bounds)) {
     if (Math.abs(component.delta) <= CONTACT_EPSILON) {
-      if (component.origin <= component.min + CONTACT_EPSILON || component.origin >= component.max - CONTACT_EPSILON) {
+      if (component.origin < component.min - CONTACT_EPSILON || component.origin > component.max + CONTACT_EPSILON) {
         return null
+      }
+      if (component.origin <= component.min + CONTACT_EPSILON || component.origin >= component.max - CONTACT_EPSILON) {
+        grazes = true
       }
     } else {
       const first = (component.min - component.origin) / component.delta
@@ -158,7 +163,7 @@ const firstContact = (start: Body, delta: Vec3Delta, bounds: ExpandedBlockBounds
   ) {
     return null
   }
-  return { axis: entryAxis, time: Math.max(0, entry) }
+  return { axis: entryAxis, grazes, time: Math.max(0, entry) }
 }
 
 /**
@@ -169,6 +174,9 @@ const firstContact = (start: Body, delta: Vec3Delta, bounds: ExpandedBlockBounds
  * step carried the body sideways by its own width. The face the body came in
  * through is then behind it, so the block no longer reads as a wall. A settled
  * contact still orders the others: a later hit must not start from inside it.
+ * A grazed block never stops the body, or a wall would stop it at every seam,
+ * but it still calls for the sweep: the endpoint resolver can step a fast rise
+ * up into a ceiling.
  * See docs/design-notes.md P-9 (9-2).
  */
 const sweptHit = (
@@ -220,6 +228,9 @@ const sweptHit = (
 
     if (!collidesWith(endBox.success, block) || (clearsItsWidth && contact.axis !== 'y')) {
       needsSweep = true
+    }
+    if (contact.grazes) {
+      return
     }
     if (
       nearest === null
