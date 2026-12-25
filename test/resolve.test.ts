@@ -2236,6 +2236,112 @@ describe('continuous collision for high-speed steps', () => {
       expect(escaped.body.x).toBeCloseTo(-23.5, 12)
       expect(escaped.body.vx).toBe(-100)
   })
+
+  it.each([
+    { width: 0.6, distance: 0.7875, gap: 0 },
+    { width: 0.6, distance: 0.7875, gap: 0.15 },
+    { width: 0.6, distance: 1.6625, gap: 0.5 },
+    { width: 0.4, distance: 0.7875, gap: 0.2 },
+    { width: 0.3, distance: 0.35, gap: 0 },
+    { width: 0.9, distance: 1.2, gap: 0.1 },
+  ])('stops a $width wide body that a $distance step would leave inside the wall, $gap away', ({ width, distance, gap }) => {
+      const halfWidth = width / 2
+      const speed = distance / DT
+      for (const axis of ['x', 'z'] as const) {
+        for (const direction of [1, -1]) {
+          const options = withWorld((bx, _by, bz) => (axis === 'x' ? bx : bz) === 3 * direction, { halfWidth })
+          const face = direction > 0 ? 3 : -2
+          const start = bodyAt(0.5, 1.9, 0.5)
+          const velocity = axis === 'x' ? { vx: speed * direction } : { vz: speed * direction }
+
+          const stepped = stepBody(
+            { ...start, [axis]: face - direction * (halfWidth + gap), ...velocity },
+            DT,
+            options,
+            { gravityY: 0 },
+          )
+
+          expect(stepped.body[axis]).toBeCloseTo(face - direction * halfWidth, 12)
+          expect(stepped.body[axis === 'x' ? 'vx' : 'vz']).toBe(0)
+        }
+      }
+  })
+
+  it('stops at a touching wall when the step is exactly as long as the body is wide', () => {
+      for (const width of [0.3, 0.4, 0.6, 0.9]) {
+        for (let wall = -40; wall <= 40; wall += 1) {
+          const options = withWorld((bx) => bx === wall, { halfWidth: width / 2 })
+          const start = bodyAt(wall - width / 2, 1.9, 0.5, width / DT)
+
+          expect(stepBody(start, DT, options, { gravityY: 0 }).body.x).toBeCloseTo(start.x, 9)
+        }
+      }
+  })
+
+  it('carries a fast body across the seams of a flat floor without stopping it', () => {
+      for (const { vx, vz } of [{ vx: 15.75, vz: 0 }, { vx: 0, vz: -40 }, { vx: 33.25, vz: 21 }]) {
+        for (let offset = 0; offset < 1; offset += 0.05) {
+          const start = standingOn(0, { x: offset, vx, vz })
+
+          const stepped = stepBody(start, DT, withWorld(groundUpTo(0)))
+
+          expect(stepped.body.x).toBeCloseTo(offset + vx * DT, 9)
+          expect(stepped.body.z).toBeCloseTo(0.5 + vz * DT, 9)
+          expect(stepped.body.y).toBeCloseTo(start.y, 9)
+          expect(stepped.isGrounded).toBe(true)
+        }
+      }
+  })
+
+  it('lands a fast fall on the floor it reaches before a wall it brushes later', () => {
+      const solid = new Set(['0,-2,0', '0,0,-1', '-1,-1,0', '0,-3,-1'])
+      const options = withWorld((bx, by, bz) => solid.has(`${bx},${by},${bz}`))
+      const falling = bodyAt(0.45, 0.15, 0.35, -7.35, -30, -3.1)
+
+      const stepped = stepBody(falling, DT, options)
+
+      expect(stepped.body.y).toBeCloseTo(-1 + Number(HALF_H), 9)
+      expect(stepped.body.vy).toBe(0)
+      expect(stepped.isGrounded).toBe(true)
+  })
+
+  it('property: a body that starts clear of every block ends clear of every block', () => {
+      const span = 7
+      const displacement = fc.double({ min: -3, max: 3, noNaN: true })
+      const within = fc.double({ min: 0, max: 1, noNaN: true })
+      fc.assert(
+        fc.property(
+          fc.uniqueArray(fc.integer({ min: 0, max: span ** 3 - 1 }), { minLength: 10, maxLength: 60 }),
+          fc.constantFrom({ width: 0.6, height: 1.8 }, { width: 0.4, height: 0.7 }, { width: 0.9, height: 0.9 }),
+          fc.tuple(within, within, within),
+          fc.tuple(displacement, displacement, displacement),
+          (cells, { width, height }, [x, y, z], [dx, dy, dz]) => {
+            const blocks = cells.map((cell) => ({
+              bx: (cell % span) - 3,
+              by: (Math.floor(cell / span) % span) - 3,
+              bz: Math.floor(cell / span ** 2) - 3,
+            }))
+            const keys = new Set(blocks.map(({ bx, by, bz }) => `${bx},${by},${bz}`))
+            const halfHeight = height / 2
+            const overlapped = (body: BodyInput): boolean => {
+              const box = unwrap(entityAABB(
+                PositionAxis(body.x), CentreY(body.y), PositionAxis(body.z), BlockLength(width / 2), HalfHeight(halfHeight),
+              ))
+              return blocks.some(({ bx, by, bz }) =>
+                collidesWith(box, unwrap(blockAABB(BlockAxis(bx), BlockAxis(by), BlockAxis(bz)))))
+            }
+            const start = bodyAt(x, y, z, dx / DT, dy / DT, dz / DT)
+            fc.pre(!overlapped(start))
+            const options = withWorld((bx, by, bz) => keys.has(`${bx},${by},${bz}`), { halfWidth: width / 2, halfHeight })
+
+            const stepped = stepBody(start, DT, options, { gravityY: 0, terminalVelocityY: -100 })
+
+            expect(overlapped(stepped.body)).toBe(false)
+          },
+        ),
+        { numRuns: 1000 },
+      )
+  })
 })
 
 // ---------------------------------------------------------------------------

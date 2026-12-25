@@ -647,14 +647,32 @@ Z を X の後にしたことに根拠は無い（対称である）。
 
 ### 9-2 高速移動は swept AABB、短い移動は endpoint 解決
 
-`stepBody` は、いずれかの軸の変位が body の最小 span を超えたとき swept AABB を使う。
+`stepBody` は、いずれかの軸の変位が body の最小 span 以上のとき swept AABB を使う。
 中心線の grid walk を body の extents だけ広げて候補セルを集めるため、探索量は長い斜め移動が作る
 直方体の体積ではなく移動距離に比例する。各ブロックを Minkowski 拡張して segment の最初の
 衝突時刻を求め、同時なら Y → X → Z の順で決定する。衝突軸だけ速度を 0 にし、残りの軸は滑る。
 
-短い移動と終点ですでに重なるケースは従来の endpoint resolver に任せる。
+短い移動は従来の endpoint resolver に任せる。
 これにより step-up、接地 probe、既存 overlap の扱いを変えずに tunnelling だけを防ぐ。
 開始時に面接触している場合は内向き移動だけを衝突とし、外向き移動は許可する。
+
+終点でまだ重なるブロックも endpoint resolver に任せるが、例外が 2 つある。
+
+- **横に体の幅以上動いたステップで、横の面から入ったブロック**は sweep が止める。
+  終点では入ってきた面が体の後ろにあり、9-4 のガードがそのブロックを壁と見なさない。
+  以前は移動量が「体の幅 + 隙間」以上「体の幅 + 隙間 + 厚み」未満のとき、体が壁の中に残った。
+  移動量が体の幅とちょうど同じときも、丸め誤差で同じことが起きた。
+  このステップでは `stepHeight` があっても段差を上らず、手前で止まる。
+- **ほかの衝突より先に触れたブロック**は、sweep が先に処理する。
+  後の衝突から始めると、体が先のブロックの内側から動き始める。
+  速い落下の途中で横の壁に当たると、体が床に埋まった。
+  このとき床の `bouncinessAt` は効かず、縦の速度は 0 になる。
+
+テスト: `continuous collision for high-speed steps` の
+`stops a $width wide body that a $distance step would leave inside the wall, $gap away`、
+`stops at a touching wall when the step is exactly as long as the body is wide`、
+`lands a fast fall on the floor it reaches before a wall it brushes later`、
+`property: a body that starts clear of every block ends clear of every block`。
 
 直接 `resolveBody` を使う endpoint-only 呼び出しの限界は、引き続き名前で表せる:
 
