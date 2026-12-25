@@ -11,12 +11,7 @@ import {
   type ResolveError,
   type ResolveOptions,
 } from './resolve-types.js'
-import {
-  type HorizontalDisplacement,
-  NO_HORIZONTAL_DISPLACEMENT,
-  clampAxis,
-  resolveVertical,
-} from './resolve-axis.js'
+import { clampAxis, resolveVertical } from './resolve-axis.js'
 import { hasGroundSupportWithinStep, isSupported, overlapsBlock, tryStepUp } from './resolve-support.js'
 import type { BlockEnvironment } from './environment-types.js'
 import { boxAt } from './resolve-shapes.js'
@@ -174,18 +169,20 @@ const finishResolution = (
  * in the column the step began in and X at the z it began at, so each axis moves
  * alone from a place the body has already reached.
  */
+const columnToSettleIn = (body: Body, deltaTime: DeltaTimeSecs, start: HorizontalPosition | null) => {
+  if (start === null) {
+    return { column: body, displacement: { dx: body.vx * deltaTime, dz: body.vz * deltaTime } }
+  }
+  return { column: start, displacement: { dx: 0, dz: 0 } }
+}
+
 const resolveBodyWithValidatedOptions = (
   body: Body,
   validDeltaTime: DeltaTimeSecs,
   validOptions: ResolveOptions,
   start: HorizontalPosition | null = null,
 ): Result.Result<Resolution, ResolveError> => {
-  let column: HorizontalPosition = body
-  let displacement: HorizontalDisplacement = { dx: body.vx * validDeltaTime, dz: body.vz * validDeltaTime }
-  if (start !== null) {
-    column = start
-    displacement = NO_HORIZONTAL_DISPLACEMENT
-  }
+  const { column, displacement } = columnToSettleIn(body, validDeltaTime, start)
   const initialBox = boxAt(validOptions, column.x, body.y, column.z)
   if (Result.isFailure(initialBox)) {
     return Result.fail(initialBox.failure)
