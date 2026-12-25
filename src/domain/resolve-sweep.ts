@@ -125,7 +125,22 @@ const sweepAxisComponents = (
   { axis: 'z', delta: delta.dz, max: bounds.maxZ, min: bounds.minZ, origin: start.z },
 ]
 
-const sweptHit = (start: Body, end: Body, options: ResolveOptions): Result.Result<SweepHit | null, ResolveError> => {
+/**
+ * The first contact on the way from `start` to `end`, or null when the endpoint
+ * resolver can settle every contact by itself.
+ *
+ * The endpoint resolver settles a block that still overlaps `end`, unless the
+ * step carried the body sideways by its own width. The face the body came in
+ * through is then behind it, so the block no longer reads as a wall. A settled
+ * contact still orders the others: a later hit must not start from inside it.
+ * See docs/design-notes.md P-9 (9-2).
+ */
+const sweptHit = (
+  start: Body,
+  end: Body,
+  options: ResolveOptions,
+  clearsItsWidth: boolean,
+): Result.Result<SweepHit | null, ResolveError> => {
   const delta = { dx: end.x - start.x, dy: end.y - start.y, dz: end.z - start.z }
   const startBox = boxAt(options, start.x, start.y, start.z)
   const endBox = boxAt(options, end.x, end.y, end.z)
@@ -138,15 +153,13 @@ const sweptHit = (start: Body, end: Body, options: ResolveOptions): Result.Resul
   let nearestTime = 0
   let nearestAxis: SweepAxis = 'y'
   let hasNearest = false
+  let needsSweep = false
 
   const candidates = forEachSweptCandidate(start, end, options, (block) => {
     const touchesVerticalFace =
       Math.abs(startBox.success.minY - block.maxY) <= CONTACT_EPSILON
       || Math.abs(startBox.success.maxY - block.minY) <= CONTACT_EPSILON
     if (Math.abs(delta.dy) <= CONTACT_EPSILON && touchesVerticalFace) {
-      return
-    }
-    if (collidesWith(endBox.success, block)) {
       return
     }
 
@@ -199,6 +212,9 @@ const sweptHit = (start: Body, end: Body, options: ResolveOptions): Result.Resul
       return
     }
 
+    if (!collidesWith(endBox.success, block) || (clearsItsWidth && entryAxis !== 'y')) {
+      needsSweep = true
+    }
     const hitTime = Math.max(0, entry)
     if (
       !hasNearest
@@ -216,7 +232,7 @@ const sweptHit = (start: Body, end: Body, options: ResolveOptions): Result.Resul
   if (Result.isFailure(candidates)) {
     return Result.fail(candidates.failure)
   }
-  if (!hasNearest) {
+  if (!needsSweep) {
     return Result.succeed(null)
   }
   return Result.succeed({ axis: nearestAxis, time: nearestTime })
@@ -224,23 +240,20 @@ const sweptHit = (start: Body, end: Body, options: ResolveOptions): Result.Resul
 
 export const DIAMETER_FACTOR: number = 1 + 1
 const MAX_SWEEP_COLLISIONS_PER_STEP = 3
+const SPAN_TOLERANCE = CONTACT_EPSILON + CONTACT_EPSILON
 
 const resolveSweptMotionChecked = (
   start: Body,
   integrated: Body,
   options: ResolveOptions,
 ): Result.Result<Body, ResolveError> => {
-  const minimumBodySpan = Math.min(
-    DIAMETER_FACTOR * options.halfWidth,
-    DIAMETER_FACTOR * Number(options.halfHeight),
-  )
-  if (
-    Math.abs(integrated.x - start.x) <= minimumBodySpan
-    && Math.abs(integrated.y - start.y) <= minimumBodySpan
-    && Math.abs(integrated.z - start.z) <= minimumBodySpan
-  ) {
+  const bodyWidth = DIAMETER_FACTOR * options.halfWidth
+  const longestSidewaysMove = Math.max(Math.abs(integrated.x - start.x), Math.abs(integrated.z - start.z))
+  const longestMove = Math.max(longestSidewaysMove, Math.abs(integrated.y - start.y))
+  if (longestMove + SPAN_TOLERANCE < Math.min(bodyWidth, DIAMETER_FACTOR * Number(options.halfHeight))) {
     return Result.succeed(integrated)
   }
+  const clearsItsWidth = longestSidewaysMove + SPAN_TOLERANCE >= bodyWidth
 
   let motion: Result.Result<SweepMotion, ResolveError> =
     Result.succeed({ done: false, from: start, target: integrated })
@@ -249,7 +262,7 @@ const resolveSweptMotionChecked = (
       if (current.done) {
         return Result.succeed(current)
       }
-      return Result.flatMap(sweptHit(current.from, current.target, options), (hit): Result.Result<SweepMotion, ResolveError> => {
+      return Result.flatMap(sweptHit(current.from, current.target, options, clearsItsWidth), (hit): Result.Result<SweepMotion, ResolveError> => {
         if (hit === null) {
           const done: SweepMotion = { ...current, done: true }
           return Result.succeed(done)
