@@ -2315,6 +2315,118 @@ describe('the ground clamp lives inside the resolver and runs after integrate', 
   })
 })
 
+describe('a wall is not a ceiling: rising while pressed against one (P-9 9-8)', () => {
+  const CLIMB_SPEED = 2.35
+  const PRESS_SPEED = 3
+  const LADDER_ID = blockIdFor('ladder')
+  const STONE_ID = blockIdFor('stone')
+  const footOf = (body: Body): number => Number(body.y) - Number(HALF_H)
+
+  /** Five ladder rungs on the west face of a five-block wall; the ground is at y = 0. */
+  const ladderWorld = (ceilingCell?: number): ResolveOptions => {
+    const ladderState = unwrap(encodeBlockState(LADDER_ID, { facing: 'west' }))
+    const isLadder = (bx: number, by: number, bz: number): boolean => bx === 0 && bz === 0 && by >= 1 && by <= 5
+    const isStone = (bx: number, by: number): boolean => by <= 0 || by === ceilingCell || (bx >= 1 && by <= 5)
+    return resolveOptionsFromKernel({
+      blockIdAt: (bx, by, bz) => {
+        if (isStone(bx, by)) return STONE_ID
+        return isLadder(bx, by, bz) ? LADDER_ID : null
+      },
+      blockStateAt: (bx, by, bz) => (!isStone(bx, by) && isLadder(bx, by, bz) ? ladderState : undefined),
+      halfWidth: BlockLength(HALF_W),
+      halfHeight: HALF_H,
+    })
+  }
+
+  const climb = (options: ResolveOptions, delta: ReturnType<typeof DeltaTimeSecs>, frames: number) => {
+    let current = resolveBody(standingOn(0, { vx: PRESS_SPEED }), delta, options)
+    for (let frame = 0; frame < frames; frame += 1) {
+      const vy = current.hazards.climbable ? CLIMB_SPEED : current.body.vy
+      current = stepBody({ ...current.body, vx: PRESS_SPEED, vy }, delta, options, {
+        gravityY: current.hazards.climbable ? 0 : Number(GRAVITY_Y),
+      })
+    }
+    return current
+  }
+
+  it.each([MAX_DELTA_SECS, 1 / 60])('climbs five ladder rungs onto the wall while pressing into it (dt %d)', (rawDelta) => {
+    const delta = DeltaTimeSecs(rawDelta)
+    const top = climb(ladderWorld(), delta, Math.ceil(4 / rawDelta))
+
+    expect(top.isGrounded).toBe(true)
+    expect(footOf(top.body)).toBeCloseTo(6, 9)
+    expect(top.body.x).toBeGreaterThan(1)
+  })
+
+  it.each([MAX_DELTA_SECS, 1 / 60])('still stops under a block above the ladder (dt %d)', (rawDelta) => {
+    const delta = DeltaTimeSecs(rawDelta)
+    const stopped = climb(ladderWorld(5), delta, Math.ceil(4 / rawDelta))
+
+    expect(Number(stopped.body.y) + Number(HALF_H)).toBeCloseTo(5, 9)
+    expect(stopped.body.vy).toBe(0)
+  })
+
+  it.each([
+    { name: '+X', vx: PRESS_SPEED, vz: 0, x: 1 - Number(HALF_W), z: 0.5 },
+    { name: '-X', vx: -PRESS_SPEED, vz: 0, x: Number(HALF_W), z: 0.5 },
+    { name: '+Z', vx: 0, vz: PRESS_SPEED, x: 0.5, z: 1 - Number(HALF_W) },
+    { name: '-Z', vx: 0, vz: -PRESS_SPEED, x: 0.5, z: Number(HALF_W) },
+    { name: 'the +X+Z corner', vx: PRESS_SPEED, vz: PRESS_SPEED, x: 1 - Number(HALF_W), z: 1 - Number(HALF_W) },
+  ])('passes the seam between two wall blocks when pressed into $name', ({ vx, vz, x, z }) => {
+    // A one-block shaft: every column except (0, 0) is solid.
+    const options = withWorld((bx, by, bz) => by <= 0 || bx !== 0 || bz !== 0)
+    const headBelowSeam = 3 - 0.01 - Number(HALF_H)
+
+    const stepped = stepBody(bodyAt(x, headBelowSeam, z, vx, CLIMB_SPEED, vz), DT, options, { gravityY: 0 })
+
+    expect(stepped.body.y).toBeCloseTo(headBelowSeam + CLIMB_SPEED * Number(DT), 9)
+    expect(stepped.body.vy).toBe(CLIMB_SPEED)
+    expect(stepped.body.x).toBeCloseTo(x, 9)
+    expect(stepped.body.z).toBeCloseTo(z, 9)
+  })
+
+  it('stops the head at a block it was already under, even while moving out from below it', () => {
+    const options = withWorld((bx, by) => by === 0 || (bx === 0 && by === 3))
+    const rising = standingOn(0, { vx: PRESS_SPEED, vy: 8, y: CentreY(3 - Number(HALF_H) - 0.01) })
+
+    const stepped = stepBody(rising, DT, options)
+
+    expect(stepped.body.y).toBe(3 - Number(HALF_H))
+    expect(stepped.body.vy).toBe(0)
+  })
+
+  it('PROPERTY: jumping against broken terrain never ends a step inside a block', () => {
+    const horizontalSpeed = fc.double({ min: -6, max: 6, noNaN: true, noDefaultInfinity: true })
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: 0, max: 5 }), { minLength: 3, maxLength: 8 }),
+        fc.integer({ min: 9, max: 11 }),
+        horizontalSpeed,
+        horizontalSpeed,
+        fc.double({ min: MIN_DELTA_SECS, max: MAX_DELTA_SECS, noNaN: true, noDefaultInfinity: true }),
+        (heights, ceilingCell, vx, vz, rawDelta) => {
+          const isSolid: SolidPredicate = (bx, by, bz) => {
+            const index = (((bx * 7 + bz * 13) % heights.length) + heights.length) % heights.length
+            return by <= (heights[index] ?? 0) || by >= ceilingCell - (heights[index] ?? 0) % 2
+          }
+          const options = withWorld(isSolid)
+          const delta = DeltaTimeSecs(rawDelta)
+          let current = stepBody(bodyAt(0.5, 7, 0.5), delta, options)
+          for (let frame = 0; frame < 60; frame += 1) {
+            const vy = current.isGrounded ? 8.4 : Number(current.body.vy)
+            current = stepBody({ ...current.body, vx, vy, vz }, delta, options)
+            if (penetratesSomething(current.body, isSolid)) {
+              return false
+            }
+          }
+          return true
+        },
+      ),
+      { numRuns: 200 },
+    )
+  })
+})
+
 // ---------------------------------------------------------------------------
 // RESTING CONTACT — physics-resting-contact-is-not-a-collision (P-6)
 // ---------------------------------------------------------------------------

@@ -99,11 +99,28 @@ export const clampAxis = <AxisPosition extends PositionAxis | CentreY>(
   return Result.succeed(validState)
 }
 
+/** How far the body moved sideways in the step being resolved. */
+type HorizontalDisplacement = Readonly<{ dx: number; dz: number }>
+
+const NO_HORIZONTAL_DISPLACEMENT: HorizontalDisplacement = { dx: 0, dz: 0 }
+
+/**
+ * Was the block already over or under the body before it moved sideways?
+ *
+ * `box` holds the position after the whole step, so pressing against a wall
+ * leaves it inside the wall. Such a block is for the horizontal phases to
+ * resolve. See docs/design-notes.md P-9 (9-8).
+ */
+const sharedColumnBefore = (box: AABB, block: AABB, { dx, dz }: HorizontalDisplacement): boolean =>
+  Math.min(box.maxX - dx, block.maxX) - Math.max(box.minX - dx, block.minX) > CONTACT_EPSILON &&
+  Math.min(box.maxZ - dz, block.maxZ) - Math.max(box.minZ - dz, block.minZ) > CONTACT_EPSILON
+
 export const resolveVertical = (
   options: ResolveOptions,
   box: AABB,
   state: AxisState<CentreY>,
   deltaTime: DeltaTimeSecs,
+  displacement: HorizontalDisplacement = NO_HORIZONTAL_DISPLACEMENT,
 ): Result.Result<AxisState<CentreY>, ResolveError> => {
   const velocitySnapshot = state.velocity
   const deltaSnapshot = deltaTime
@@ -174,7 +191,7 @@ export const resolveVertical = (
   }
   let ceiling = Number.POSITIVE_INFINITY
   const visited = forEachCollidingBlock(options, box, (block) => {
-    if (box.maxY - block.minY <= checkedReach.success) {
+    if (box.maxY - block.minY <= checkedReach.success && sharedColumnBefore(box, block, displacement)) {
       ceiling = Math.min(ceiling, block.minY)
     }
   })
