@@ -2347,6 +2347,57 @@ describe('continuous collision for high-speed steps', () => {
       }
   })
 
+  it.each([
+    {
+      name: 'a rise under one block beside another',
+      halfWidth: 0.3,
+      halfHeight: 0.3,
+      deltaTime: 0.05,
+      start: bodyAt(0.7, 0.06283198855817318, -0.3, 6.631857238244265, 40, 0),
+      cubes: ['0,2,-1', '0,2,0', '1,1,-1'],
+      end: { x: 0.7 + 6.631857238244265 * 0.05, y: 0.7, z: -0.3 },
+    },
+    {
+      name: 'a rise against a touching ceiling towards a post',
+      halfWidth: 0.45,
+      halfHeight: 0.7,
+      deltaTime: 0.03844352027215064,
+      start: bodyAt(2.45, 2.3, 3.45, 22.0884416019544, 23.470662138424814, 0),
+      cubes: ['2,3,3', '3,1,2'],
+      post: '3,1,3',
+      end: { x: 2.925, y: 2.3, z: 3.45 },
+    },
+    {
+      name: 'a steep rise towards a wall',
+      halfWidth: 0.3,
+      halfHeight: 0.3,
+      deltaTime: 1 / 60,
+      start: bodyAt(-0.7, -0.3, 0.4375, 0, 95.34977339208126, 16),
+      cubes: ['-2,0,1', '-1,0,1', '-1,1,0'],
+      end: { x: -0.7, y: 0.7, z: 0.7 },
+    },
+  ])('stops below the ceiling while a block only touches the body: $name', ({ halfWidth, halfHeight, deltaTime, start, cubes, post, end }) => {
+      const cube = localShape({ minX: 0, maxX: 1, minY: 0, maxY: 1, minZ: 0, maxZ: 1 })
+      const thinPost = localShape({ minX: 0.375, maxX: 0.625, minY: 0, maxY: 1, minZ: 0.375, maxZ: 0.625 })
+      const options = withWorld(() => false, {
+        halfWidth,
+        halfHeight,
+        stepHeight: 0.6,
+        blockShapeAt: (bx, by, bz) => {
+          const cell = `${bx},${by},${bz}`
+          if (cell === post) return thinPost
+          return cubes.includes(cell) ? cube : null
+        },
+      })
+
+      const { body } = stepBody(start, DeltaTimeSecs(deltaTime), options, { gravityY: 0 })
+
+      expect(body.x).toBeCloseTo(end.x, 9)
+      expect(body.y).toBeCloseTo(end.y, 9)
+      expect(body.z).toBeCloseTo(end.z, 9)
+      expect(body.vy).toBe(0)
+  })
+
   it('property: a body that starts clear of every block ends clear of every block', () => {
       const span = 7
       const displacement = fc.double({ min: -3, max: 3, noNaN: true })
