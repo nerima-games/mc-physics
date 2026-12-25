@@ -125,14 +125,18 @@ const sweepAxisComponents = (
   { axis: 'z', delta: delta.dz, max: bounds.maxZ, min: bounds.minZ, origin: start.z },
 ]
 
-/** When and through which axis a moving centre enters `bounds`, or null when it does not within the step. */
+/**
+ * When and through which axis a moving centre enters `bounds`, or null when it does not within the step.
+ * A centre that rests on a face and does not move across it stays outside: a body sliding along a wall
+ * must not land on the seams between its blocks.
+ */
 const firstContact = (start: Body, delta: Vec3Delta, bounds: ExpandedBlockBounds): SweepHit | null => {
   let entry = Number.NEGATIVE_INFINITY
   let exit = Number.POSITIVE_INFINITY
   let entryAxis: SweepAxis = 'y'
   for (const component of sweepAxisComponents(start, delta, bounds)) {
     if (Math.abs(component.delta) <= CONTACT_EPSILON) {
-      if (component.origin < component.min - CONTACT_EPSILON || component.origin > component.max + CONTACT_EPSILON) {
+      if (component.origin <= component.min + CONTACT_EPSILON || component.origin >= component.max - CONTACT_EPSILON) {
         return null
       }
     } else {

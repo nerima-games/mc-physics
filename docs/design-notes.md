@@ -655,6 +655,9 @@ Z を X の後にしたことに根拠は無い（対称である）。
 短い移動は従来の endpoint resolver に任せる。
 これにより step-up、接地 probe、既存 overlap の扱いを変えずに tunnelling だけを防ぐ。
 開始時に面接触している場合は内向き移動だけを衝突とし、外向き移動は許可する。
+接した面に沿う移動も衝突としない。以前は壁に接したまま速く落ちると、壁のブロックの継ぎ目ごとに
+縦の速度が 0 になった。60 ブロックの落下は 68 ステップから 197 ステップに延びた。
+速く横に滑る体も、同じ継ぎ目で止まった。
 
 終点でまだ重なるブロックも endpoint resolver に任せるが、例外が 2 つある。
 
@@ -672,6 +675,8 @@ Z を X の後にしたことに根拠は無い（対称である）。
 `stops a $width wide body that a $distance step would leave inside the wall, $gap away`、
 `stops at a touching wall when the step is exactly as long as the body is wide`、
 `lands a fast fall on the floor it reaches before a wall it brushes later`、
+`falls past the seams of a wall it touches as fast as in open air (axis $axis, side $side)`、
+`slides along $along past the seams of a wall it touches without stopping`、
 `property: a body that starts clear of every block ends clear of every block`。
 
 直接 `resolveBody` を使う endpoint-only 呼び出しの限界は、引き続き名前で表せる:

@@ -2164,7 +2164,7 @@ describe('continuous collision for high-speed steps', () => {
       expect(stepped.body.vy).toBe(0)
   })
 
-  it('resolves a diagonal corner deterministically on both horizontal axes', () => {
+  it('stops on X at an exact diagonal corner and slides on along Z, deterministically', () => {
       const options = withWorld((bx, by, bz) => bx === 2 && by === 1 && bz === 2)
       const diagonal = standingOn(0, { vx: 100, vz: 100 })
 
@@ -2173,9 +2173,9 @@ describe('continuous collision for high-speed steps', () => {
 
       expect(first).toStrictEqual(second)
       expect(first.body.x).toBeCloseTo(2 - HALF_W, 12)
-      expect(first.body.z).toBeCloseTo(2 - HALF_W, 12)
+      expect(first.body.z).toBeCloseTo(diagonal.z + 100 * FAST_DT, 12)
       expect(first.body.vx).toBe(0)
-      expect(first.body.vz).toBe(0)
+      expect(first.body.vz).toBe(100)
   })
 
   it('selects the earliest hit rather than the first candidate returned by the world', () => {
@@ -2303,6 +2303,48 @@ describe('continuous collision for high-speed steps', () => {
       expect(stepped.body.y).toBeCloseTo(-1 + Number(HALF_H), 9)
       expect(stepped.body.vy).toBe(0)
       expect(stepped.isGrounded).toBe(true)
+  })
+
+  it.each([
+    { axis: 'x', side: 1 },
+    { axis: 'x', side: -1 },
+    { axis: 'z', side: 1 },
+    { axis: 'z', side: -1 },
+  ] as const)('falls past the seams of a wall it touches as fast as in open air (axis $axis, side $side)', ({ axis, side }) => {
+      const wall = withWorld((bx, _by, bz) => (axis === 'x' ? bx : bz) === side)
+      const face = side > 0 ? 1 : 0
+      const velocityAxis = axis === 'x' ? 'vx' : 'vz'
+      for (const press of [0, REFERENCE_TOP_SPEED]) {
+        let open: BodyInput = bodyAt(0.5, 90.95, 0.5)
+        let touching: BodyInput = { ...open, [axis]: face - side * HALF_W }
+        for (let step = 0; step < 60; step += 1) {
+          open = stepBody(open, DT, withWorld(() => false)).body
+          touching = stepBody({ ...touching, [velocityAxis]: press * side }, DT, wall).body
+
+          expect(touching.vy).toBe(open.vy)
+          expect(touching.y).toBeCloseTo(open.y, 9)
+          expect(touching[axis]).toBeCloseTo(face - side * HALF_W, 9)
+        }
+        expect(open.vy).toBeLessThan(-20)
+      }
+  })
+
+  it.each([
+    { along: 'x', across: 'z' },
+    { along: 'z', across: 'x' },
+  ] as const)('slides along $along past the seams of a wall it touches without stopping', ({ along, across }) => {
+      const options = withWorld((bx, _by, bz) => (across === 'x' ? bx : bz) === 1)
+      const speedAxis = along === 'x' ? 'vx' : 'vz'
+      for (const speed of [15.75, -40]) {
+        let body: BodyInput = { ...bodyAt(0.5, 1.9, 0.5), [across]: 1 - HALF_W, [speedAxis]: speed }
+        for (let step = 1; step <= 10; step += 1) {
+          ({ body } = stepBody(body, DT, options, { gravityY: 0 }))
+
+          expect(body[speedAxis]).toBe(speed)
+          expect(body[along]).toBeCloseTo(0.5 + speed * DT * step, 9)
+          expect(body[across]).toBeCloseTo(1 - HALF_W, 9)
+        }
+      }
   })
 
   it('property: a body that starts clear of every block ends clear of every block', () => {
