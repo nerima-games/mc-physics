@@ -2682,6 +2682,59 @@ describe('a wall is not a ceiling: rising while pressed against one (P-9 9-8)', 
     expect(stepped.body.vy).toBe(0)
   })
 
+  /** The first of sixty jumping steps, over uneven columns and under an uneven ceiling, that ends inside a block. */
+  const firstStepInsideABlock = (
+    heights: ReadonlyArray<number>,
+    ceilingCell: number,
+    vx: number,
+    vz: number,
+    rawDelta: number,
+  ) => {
+    const isSolid: SolidPredicate = (bx, by, bz) => {
+      const index = (((bx * 7 + bz * 13) % heights.length) + heights.length) % heights.length
+      return by <= (heights[index] ?? 0) || by >= ceilingCell - (heights[index] ?? 0) % 2
+    }
+    const options = withWorld(isSolid)
+    const delta = DeltaTimeSecs(rawDelta)
+    let current = stepBody(bodyAt(0.5, 7, 0.5), delta, options)
+    for (let frame = 0; frame < 60; frame += 1) {
+      const vy = current.isGrounded ? 8.4 : Number(current.body.vy)
+      const before = { ...current.body, vx, vy, vz }
+      current = stepBody(before, delta, options)
+      if (penetratesSomething(current.body, isSolid)) {
+        return { frame, before, after: current.body, box: boxOf(current.body) }
+      }
+    }
+    return null
+  }
+
+  it('keeps a body that jumps diagonally over broken terrain out of the blocks', () => {
+    expect(firstStepInsideABlock([0, 4, 1], 9, 5.999999990000009, -4.941176471764711, 0.04999999999999993)).toBeNull()
+  })
+
+  it.each([
+    { along: 'x', side: 1 },
+    { along: 'x', side: -1 },
+    { along: 'z', side: 1 },
+    { along: 'z', side: -1 },
+  ] as const)('keeps a wide body on the ledge that a wall pushes it back over ($along, side $side)', ({ along, side }) => {
+    // The step alone would carry the body off the ledge and over a pit one block wide.
+    const options = withWorld((bx, by, bz) => {
+      const cell = along === 'x' ? bx : bz
+      const ahead = side === 1 ? cell : -1 - cell
+      return ahead >= 2 || (ahead <= 0 && by <= 0)
+    }, { halfWidth: 0.7 })
+    const rest = side * 1.3
+    const speed = side * 9
+    const pressing = standingOn(0, along === 'x' ? { x: rest, vx: speed } : { z: rest, vz: speed })
+
+    const stepped = stepBody(pressing, DeltaTimeSecs(MAX_DELTA_SECS), options)
+
+    expect(stepped.body.y).toBe(pressing.y)
+    expect(stepped.body[along]).toBeCloseTo(rest, 9)
+    expect(stepped.isGrounded).toBe(true)
+  })
+
   it('PROPERTY: jumping against broken terrain never ends a step inside a block', () => {
     const horizontalSpeed = fc.double({ min: -6, max: 6, noNaN: true, noDefaultInfinity: true })
     fc.assert(
@@ -2691,23 +2744,8 @@ describe('a wall is not a ceiling: rising while pressed against one (P-9 9-8)', 
         horizontalSpeed,
         horizontalSpeed,
         fc.double({ min: MIN_DELTA_SECS, max: MAX_DELTA_SECS, noNaN: true, noDefaultInfinity: true }),
-        (heights, ceilingCell, vx, vz, rawDelta) => {
-          const isSolid: SolidPredicate = (bx, by, bz) => {
-            const index = (((bx * 7 + bz * 13) % heights.length) + heights.length) % heights.length
-            return by <= (heights[index] ?? 0) || by >= ceilingCell - (heights[index] ?? 0) % 2
-          }
-          const options = withWorld(isSolid)
-          const delta = DeltaTimeSecs(rawDelta)
-          let current = stepBody(bodyAt(0.5, 7, 0.5), delta, options)
-          for (let frame = 0; frame < 60; frame += 1) {
-            const vy = current.isGrounded ? 8.4 : Number(current.body.vy)
-            current = stepBody({ ...current.body, vx, vy, vz }, delta, options)
-            if (penetratesSomething(current.body, isSolid)) {
-              return false
-            }
-          }
-          return true
-        },
+        (heights, ceilingCell, vx, vz, rawDelta) =>
+          firstStepInsideABlock(heights, ceilingCell, vx, vz, rawDelta) === null,
       ),
       { numRuns: 200 },
     )

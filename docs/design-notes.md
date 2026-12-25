@@ -807,6 +807,29 @@ velocity when they need them.
 テスト: `a wall is not a ceiling: rising while pressed against one (P-9 9-8)` と
 `a wall is not a floor: coming down while pressed against one (P-9 9-8)`。
 
+### 9-9 終点からの解決でブロックに重なったら、始点から 1 軸ずつ解決し直す
+
+endpoint resolver は、3 軸ぶん動き終えた位置で Y → X → Z を順に解決する。
+このため、ある軸が体を押し戻した先に、前の軸がもう調べ終えたブロックがあると、体はその中に残る。
+
+- 斜めに跳ぶ体が、床の列を 1e-9 だけ残して離れ、同時に隣の列へ Z で 1e-9 だけ入った。
+  Y は床を数えず、X は隣の列を壁とみなして体を 0.6 押し戻した。体は床に 0.098 沈んだ。
+- 幅 1.4 の体が、縁から幅 1 の穴の上へ出ながら壁に当たった。Y は縁を床に数えず、
+  X が体を縁の上へ押し戻した。体は縁に沈んだ。
+
+`stepBody` は、結果がブロックに重なり、始点が重なっていなかったときだけ、始点から解決し直す。
+Y は始点の列で、X は始点の z で解決するので、各軸は体がすでに居られる場所から 1 軸だけ動く。
+移動がどの軸でも体の大きさより短いとき、この動きで重なりは生まれない。
+それより長い移動では壁を飛び越え得るので、解決し直さない（9-2 の sweep の結果のまま）。
+
+最初から始点で解決する案は採らなかった。縁から歩いて出る体が落ち始めるのも、
+跳んで縁に乗るのも変わり、重なりの起きないステップの結果まで変わるためである。
+
+`resolveBody` は始点を受け取らないので、この解決し直しをしない。
+
+テスト: `keeps a body that jumps diagonally over broken terrain out of the blocks` と
+`keeps a wide body on the ledge that a wall pushes it back over ($along, side $side)`。
+
 ---
 
 ## 参照実装の数値の訂正
