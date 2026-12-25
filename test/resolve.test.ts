@@ -2712,6 +2712,29 @@ describe('a wall is not a ceiling: rising while pressed against one (P-9 9-8)', 
     expect(firstStepInsideABlock([0, 4, 1], 9, 5.999999990000009, -4.941176471764711, 0.04999999999999993)).toBeNull()
   })
 
+  it.each([
+    { along: 'x', side: 1 },
+    { along: 'x', side: -1 },
+    { along: 'z', side: 1 },
+    { along: 'z', side: -1 },
+  ] as const)('keeps a wide body on the ledge that a wall pushes it back over ($along, side $side)', ({ along, side }) => {
+    // The step alone would carry the body off the ledge and over a pit one block wide.
+    const options = withWorld((bx, by, bz) => {
+      const cell = along === 'x' ? bx : bz
+      const ahead = side === 1 ? cell : -1 - cell
+      return ahead >= 2 || (ahead <= 0 && by <= 0)
+    }, { halfWidth: 0.7 })
+    const rest = side * 1.3
+    const speed = side * 9
+    const pressing = standingOn(0, along === 'x' ? { x: rest, vx: speed } : { z: rest, vz: speed })
+
+    const stepped = stepBody(pressing, DeltaTimeSecs(MAX_DELTA_SECS), options)
+
+    expect(stepped.body.y).toBe(pressing.y)
+    expect(stepped.body[along]).toBeCloseTo(rest, 9)
+    expect(stepped.isGrounded).toBe(true)
+  })
+
   it('PROPERTY: jumping against broken terrain never ends a step inside a block', () => {
     const horizontalSpeed = fc.double({ min: -6, max: 6, noNaN: true, noDefaultInfinity: true })
     fc.assert(

@@ -100,9 +100,9 @@ export const clampAxis = <AxisPosition extends PositionAxis | CentreY>(
 }
 
 /** How far the body moved sideways in the step being resolved. */
-type HorizontalDisplacement = Readonly<{ dx: number; dz: number }>
+export type HorizontalDisplacement = Readonly<{ dx: number; dz: number }>
 
-const NO_HORIZONTAL_DISPLACEMENT: HorizontalDisplacement = { dx: 0, dz: 0 }
+export const NO_HORIZONTAL_DISPLACEMENT: HorizontalDisplacement = { dx: 0, dz: 0 }
 
 /**
  * Did the block already overlap the body on one axis before it moved sideways?

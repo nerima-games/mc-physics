@@ -11,8 +11,13 @@ import {
   type ResolveError,
   type ResolveOptions,
 } from './resolve-types.js'
-import { clampAxis, resolveVertical } from './resolve-axis.js'
-import { hasGroundSupportWithinStep, isSupported, tryStepUp } from './resolve-support.js'
+import {
+  type HorizontalDisplacement,
+  NO_HORIZONTAL_DISPLACEMENT,
+  clampAxis,
+  resolveVertical,
+} from './resolve-axis.js'
+import { hasGroundSupportWithinStep, isSupported, overlapsBlock, tryStepUp } from './resolve-support.js'
 import type { BlockEnvironment } from './environment-types.js'
 import { boxAt } from './resolve-shapes.js'
 import { sampleBlockHazards } from './environment.js'
@@ -164,12 +169,24 @@ const finishResolution = (
   return Result.map(sampleBlockHazards(box, environmentWithShapes), (hazards): Resolution => ({ body, hazards, isGrounded }))
 }
 
+/**
+ * Without `start`, Y settles in the column the step ends in. With it, Y settles
+ * in the column the step began in and X at the z it began at, so each axis moves
+ * alone from a place the body has already reached.
+ */
 const resolveBodyWithValidatedOptions = (
   body: Body,
   validDeltaTime: DeltaTimeSecs,
   validOptions: ResolveOptions,
+  start: HorizontalPosition | null = null,
 ): Result.Result<Resolution, ResolveError> => {
-  const initialBox = boxAt(validOptions, body.x, body.y, body.z)
+  let column: HorizontalPosition = body
+  let displacement: HorizontalDisplacement = { dx: body.vx * validDeltaTime, dz: body.vz * validDeltaTime }
+  if (start !== null) {
+    column = start
+    displacement = NO_HORIZONTAL_DISPLACEMENT
+  }
+  const initialBox = boxAt(validOptions, column.x, body.y, column.z)
   if (Result.isFailure(initialBox)) {
     return Result.fail(initialBox.failure)
   }
@@ -185,7 +202,7 @@ const resolveBodyWithValidatedOptions = (
     initialBox.success,
     { blocked: false, position: body.y, velocity: body.vy },
     validDeltaTime,
-    { dx: body.vx * validDeltaTime, dz: body.vz * validDeltaTime },
+    displacement,
   )
   if (Result.isFailure(vertical)) {
     return Result.fail(vertical.failure)
@@ -209,7 +226,7 @@ const resolveBodyWithValidatedOptions = (
     )
   }
 
-  const boxAfterY = boxAt(validOptions, body.x, resolvedY, body.z)
+  const boxAfterY = boxAt(validOptions, body.x, resolvedY, column.z)
   if (Result.isFailure(boxAfterY)) {
     return Result.fail(boxAfterY.failure)
   }
@@ -367,6 +384,21 @@ const clampSneakingMovement = (
   )
 }
 
+const overlapsBlockAt = (options: ResolveOptions, { x, y, z }: Body): Result.Result<boolean, ResolveError> =>
+  Result.flatMap(boxAt(options, x, y, z), (box) => overlapsBlock(options, box))
+
+/** A shorter move than the body on every axis cannot carry it past a block that its end misses. */
+const staysWithinItsSpan = (start: Body, end: Body, { halfHeight, halfWidth }: ResolveOptions): boolean =>
+  Math.max(Math.abs(end.x - start.x), Math.abs(end.z - start.z)) < DIAMETER_FACTOR * halfWidth
+  && Math.abs(end.y - start.y) < DIAMETER_FACTOR * halfHeight
+
+/**
+ * Advance a body by one step and settle its contacts.
+ *
+ * The usual path settles the end of the whole move. When that leaves the body
+ * inside a block, the step is settled again one axis at a time from its start.
+ * See docs/design-notes.md P-9 (9-9).
+ */
 export const stepBody = (
   body: Body,
   deltaTime: DeltaTimeSecs,
@@ -400,7 +432,23 @@ export const stepBody = (
   if (Result.isFailure(collisionSafe)) {
     return Result.fail(collisionSafe.failure)
   }
-  return resolveBodyWithValidatedOptions(collisionSafe.success, validDeltaTime, validOptions)
+  const resolution = resolveBodyWithValidatedOptions(collisionSafe.success, validDeltaTime, validOptions)
+  if (!staysWithinItsSpan(body, sneakClamped.success, validOptions)) {
+    return resolution
+  }
+  return Result.flatMap(resolution, (settled) =>
+    Result.flatMap(overlapsBlockAt(validOptions, settled.body), (endsInside) => {
+      if (!endsInside) {
+        return Result.succeed(settled)
+      }
+      return Result.flatMap(overlapsBlockAt(validOptions, body), (beganInside) => {
+        if (beganInside) {
+          return Result.succeed(settled)
+        }
+        return resolveBodyWithValidatedOptions(sneakClamped.success, validDeltaTime, validOptions, body)
+      })
+    }),
+  )
 }
 
 export const stepWorld = (

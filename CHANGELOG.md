@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- [#72](https://github.com/nerima-games/mc-physics/pull/72) Thanks [@takeokunn](https://github.com/takeokunn)! - Keep a body out of a block that a wall pushes it back over. When one `stepBody` call moved a body off a floor and into a wall, the wall could push it back over that floor after the floor had been ruled out, so the body sank into it. It could happen to a player jumping diagonally over uneven ground, and to a body wider than one block pressed into a wall across a one-block pit.
+
 - [#70](https://github.com/nerima-games/mc-physics/pull/70) [`ae9b21d`](https://github.com/nerima-games/mc-physics/commit/ae9b21de6bbc9ec969b5a92a51f15a1f1113a0c8) Thanks [@takeokunn](https://github.com/takeokunn)! - Stop step-up from lifting a body into a ceiling. `stepBody` checked the space over the step but not the ceiling the body was still under, so walking out from under a low ceiling onto a step left the head inside the ceiling block. The body now stays in front of the step when it would overlap any block on top of it.
 
 - [#69](https://github.com/nerima-games/mc-physics/pull/69) [`ec85d79`](https://github.com/nerima-games/mc-physics/commit/ec85d7974c770bb556313a708adf3dd7370beba1) Thanks [@takeokunn](https://github.com/takeokunn)! - Keep a fast body moving along a wall it touches. `stepBody` treated each seam between the wall's blocks as a floor or another wall, so a fall faster than about 12 blocks per second lost its speed at every seam. A 60-block fall against a wall took 197 steps instead of 68.

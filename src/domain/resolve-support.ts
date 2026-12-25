@@ -105,7 +105,7 @@ export const hasGroundSupportWithinStep = (
   )
 }
 
-const overlapsBlock = (options: ResolveOptions, box: AABB): Result.Result<boolean, ResolveError> => {
+export const overlapsBlock = (options: ResolveOptions, box: AABB): Result.Result<boolean, ResolveError> => {
   let overlaps = false
   return Result.map(
     forEachCollidingBlock(options, box, () => {
