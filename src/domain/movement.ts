@@ -351,10 +351,6 @@ const frictionForMovement = (
 const movementIsClimbable = (context: MovementContext, coefficients: ReadonlyArray<MovementCoefficients>): boolean =>
   context.climbable || coefficients.some((value) => value.climbable)
 
-/** As in Java, a climbing body rises only while it jumps or when a wall has just stopped it. */
-const isPushedUp = (input: MovementInput, context: MovementContext): boolean =>
-  input.jumpPressed || context.horizontalCollision === true
-
 const horizontalMomentumMultiplier = (coefficients: ReadonlyArray<MovementCoefficients>): number =>
   coefficients.reduce((multiplier, value) => multiplier * Number(value.horizontalMomentumMultiplier), 1)
 
@@ -435,7 +431,7 @@ export const applyMovementInput = (
       )
     }
     if (isClimbable) {
-      if (isPushedUp(validInput, validContext)) {
+      if (validInput.forward > 0 || validInput.jumpPressed) {
         nextVy = Math.max(nextVy, Number(validConfig.climbSpeed))
       }
       nextVy = Math.max(nextVy, -Number(validConfig.climbDescentMaxSpeed))
@@ -483,7 +479,7 @@ export const applyMovementFriction = (
     const nextVz = Number(checkedBody.success.vz) * horizontalMultiplier
     let nextVy = Number(checkedBody.success.vy) * verticalMultiplier
     if (isClimbable) {
-      if (isPushedUp(validInput, validContext)) {
+      if (validInput.forward > 0 || validInput.jumpPressed) {
         nextVy = Math.max(nextVy, Number(validConfig.climbSpeed))
       }
       nextVy = Math.max(nextVy, -Number(validConfig.climbDescentMaxSpeed))
