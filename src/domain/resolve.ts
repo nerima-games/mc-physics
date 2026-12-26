@@ -1,6 +1,6 @@
 import { type AABB, HalfHeight } from './coordinates.js'
 import { BlockLength, BlocksPerSecond } from './physical-units.js'
-import { type Body, type IntegrationOptions, integrateBody } from './integrate.js'
+import { type Body, GRAVITY_Y, type IntegrationOptions, integrateBody } from './integrate.js'
 import { Brand, Result } from 'effect'
 import { DIAMETER_FACTOR, resolveSweptMotionFromValidated } from './resolve-sweep.js'
 import { DeltaTimeSecs, PositionAxis } from '@nerima-games/mc-kernel'
@@ -342,6 +342,25 @@ export const resolveWorld = (
   ))
 }
 
+const HALF = 0.5
+
+/** The drop a free fall from rest needs to reach this speed. */
+const dropBehindSpeed = (speed: BlocksPerSecond): number => HALF * speed * speed / Math.abs(GRAVITY_Y)
+
+/**
+ * Whether sneaking holds this body back from an edge: it stands on something, or
+ * it has just begun to fall and the ground is still within a step of where the
+ * fall began. A jump and a longer fall carry a sneaking body over the edge.
+ */
+const isHeldBySneaking = (body: Body, box: AABB, options: ResolveOptions): Result.Result<boolean, ResolveError> =>
+  Result.flatMap(isSupported(options, box), (isGrounded) => {
+    const remainingStep = SNEAK_EDGE_STEP_HEIGHT - dropBehindSpeed(body.vy)
+    if (isGrounded || body.vy > 0 || remainingStep < 0) {
+      return Result.succeed(isGrounded)
+    }
+    return hasGroundSupportWithinStep(options, body.x, body.z, box.minY, BlockLength(remainingStep))
+  })
+
 const clampSneakingMovement = (
   previous: Body,
   next: Body,
@@ -351,8 +370,8 @@ const clampSneakingMovement = (
     return Result.succeed(next)
   }
   return Result.flatMap(boxAt(options, previous.x, previous.y, previous.z), (previousBox) =>
-    Result.flatMap(isSupported(options, previousBox), (wasGrounded) => {
-      if (!wasGrounded) {
+    Result.flatMap(isHeldBySneaking(previous, previousBox, options), (isHeld) => {
+      if (!isHeld) {
         return Result.succeed(next)
       }
       return Result.map(

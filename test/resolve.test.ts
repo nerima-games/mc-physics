@@ -55,6 +55,7 @@ import {
   blockShapeLookupResult,
   kernelBlockStateForCell,
   CACTUS_SHAPE,
+  FULL_BLOCK_SHAPE,
   PRESSURE_PLATE_SHAPE,
 } from '../src/domain/shape-data'
 import {
@@ -860,6 +861,56 @@ describe('sneak edge prevention', () => {
     const stepped = stepBody(airborne, DT, options, { gravityY: 0 })
 
     expect(stepped.body.x).toBeGreaterThan(airborne.x)
+  })
+
+  describe('within a step above the ground', () => {
+    const SNEAK_SPEED = 1.3
+    const STONE_EDGE = 1 + Number(HALF_W)
+    const plateOnOneStone = withWorld(() => false, {
+      sneaking: true,
+      blockShapeAt: (bx, by, bz) => {
+        if (bx !== 0 || bz !== 0) return null
+        if (by === 1) return PRESSURE_PLATE_SHAPE
+        return by === 0 ? FULL_BLOCK_SHAPE : null
+      },
+    })
+    const oneStone = withWorld((bx, by, bz) => bx === 0 && by === 0 && bz === 0, { sneaking: true })
+    /** A sneaking step towards +x from just inside the edge of the stone, with the feet `above` its top. */
+    const stepAtTheEdge = (above: number, vy: number) => stepBody(
+      standingOn(0, { x: STONE_EDGE - 0.01, y: Number(restingCentre(0)) + above, vx: SNEAK_SPEED, vy }),
+      DT,
+      oneStone,
+    ).body
+
+    it.each([0.505, 0.515, 0.525, 0.535, 0.545, 0.555, 0.565])(
+      'steps down from a pressure plate and stops at the edge of the stone under it, from x = %d',
+      (x) => {
+        let body: Body = standingOn(0, { x, y: Number(restingCentre(0)) + Number(PRESSURE_PLATE_SHAPE.maxY) })
+        let lowest = Number(body.y)
+        for (let tick = 0; tick < 60; tick += 1) {
+          body = stepBody({ ...body, vx: SNEAK_SPEED }, DT, plateOnOneStone).body
+          lowest = Math.min(lowest, body.y)
+        }
+
+        expect(lowest).toBeCloseTo(restingCentre(0), 6)
+        expect(body.x).toBeLessThanOrEqual(STONE_EDGE)
+        expect(body.x).toBeGreaterThan(STONE_EDGE - SNEAK_SPEED * DT)
+      },
+    )
+
+    it.each([
+      { above: 0.05, vy: 0, held: true, name: 'a fall that has just begun' },
+      { above: 0.59, vy: 0, held: true, name: 'a fall that begins just within a step' },
+      { above: 0.61, vy: 0, held: false, name: 'a fall that begins above a step' },
+      { above: 0.3, vy: -2, held: true, name: 'a fall that began within a step' },
+      { above: 0.3, vy: -3, held: false, name: 'a fall that began above a step' },
+      { above: 0.3, vy: 1, held: false, name: 'a jump on its way up' },
+    ])('holds $name: $held', ({ above, vy, held }) => {
+      const before = STONE_EDGE - 0.01
+      const { x } = stepAtTheEdge(above, vy)
+      if (held) expect(x).toBe(before)
+      else expect(x).toBeGreaterThan(STONE_EDGE)
+    })
   })
 
   it('propagates support lookup failures and rejects invalid sneaking options', () => {
