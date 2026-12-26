@@ -10,6 +10,7 @@ import {
   type Resolution,
   type ResolveError,
   type ResolveOptions,
+  type StepResolution,
 } from './resolve-types.js'
 import { clampAxis, resolveVertical } from './resolve-axis.js'
 import { hasGroundSupportWithinStep, isSupported, overlapsBlock, tryStepUp } from './resolve-support.js'
@@ -26,6 +27,7 @@ export type {
   Resolution,
   ResolveError,
   ResolveOptions,
+  StepResolution,
 } from './resolve-types.js'
 
 const MAX_SNEAK_STEP_DOWN = 0.6
@@ -134,6 +136,15 @@ const validateResolveOptions = (options: ResolveOptions): Result.Result<ResolveO
     checkedOptions = { ...checkedOptions, sneaking: sneakingSnapshot }
   }
   return Result.succeed(checkedOptions)
+}
+
+/** `moving` is the body as it entered collision, after any edge limit has cut its speed. */
+const reportCollision = (moving: Body, settled: Resolution): StepResolution => {
+  const { vx, vz } = settled.body
+  return {
+    ...settled,
+    horizontalCollision: (moving.vx !== 0 && vx === 0) || (moving.vz !== 0 && vz === 0),
+  }
 }
 
 const finishResolution = (
@@ -409,18 +420,51 @@ const staysWithinItsSpan = (start: Body, end: Body, { halfHeight, halfWidth }: R
   && Math.abs(end.y - start.y) < DIAMETER_FACTOR * halfHeight
 
 /**
- * Advance a body by one step and settle its contacts.
- *
  * The usual path settles the end of the whole move. When that leaves the body
  * inside a block, the step is settled again one axis at a time from its start.
  * See docs/design-notes.md P-9 (9-9).
  */
+const settleStep = (
+  body: Body,
+  moving: Body,
+  validDeltaTime: DeltaTimeSecs,
+  validOptions: ResolveOptions,
+): Result.Result<Resolution, ResolveError> => {
+  let collisionSafe: Result.Result<Body, ResolveError>
+  if (body.kind === 'dynamic') {
+    collisionSafe = resolveSweptMotionFromValidated(body, moving, validOptions)
+  } else {
+    collisionSafe = Result.succeed(moving)
+  }
+  if (Result.isFailure(collisionSafe)) {
+    return Result.fail(collisionSafe.failure)
+  }
+  const resolution = resolveBodyWithValidatedOptions(collisionSafe.success, validDeltaTime, validOptions)
+  if (!staysWithinItsSpan(body, moving, validOptions)) {
+    return resolution
+  }
+  return Result.flatMap(resolution, (settled) =>
+    Result.flatMap(overlapsBlockAt(validOptions, settled.body), (endsInside) => {
+      if (!endsInside) {
+        return Result.succeed(settled)
+      }
+      return Result.flatMap(overlapsBlockAt(validOptions, body), (beganInside) => {
+        if (beganInside) {
+          return Result.succeed(settled)
+        }
+        return resolveBodyWithValidatedOptions(moving, validDeltaTime, validOptions, body)
+      })
+    }),
+  )
+}
+
+/** Advance a body by one step and settle its contacts. */
 export const stepBody = (
   body: Body,
   deltaTime: DeltaTimeSecs,
   options: ResolveOptions,
   integration: IntegrationOptions = {},
-): Result.Result<Resolution, ResolveError> => {
+): Result.Result<StepResolution, ResolveError> => {
   const checkedOptions = validateResolveOptions(options)
   if (Result.isFailure(checkedOptions)) {
     return Result.fail(checkedOptions.failure)
@@ -439,31 +483,9 @@ export const stepBody = (
   if (Result.isFailure(sneakClamped)) {
     return Result.fail(sneakClamped.failure)
   }
-  let collisionSafe: Result.Result<Body, ResolveError>
-  if (body.kind === 'dynamic') {
-    collisionSafe = resolveSweptMotionFromValidated(body, sneakClamped.success, validOptions)
-  } else {
-    collisionSafe = Result.succeed(sneakClamped.success)
-  }
-  if (Result.isFailure(collisionSafe)) {
-    return Result.fail(collisionSafe.failure)
-  }
-  const resolution = resolveBodyWithValidatedOptions(collisionSafe.success, validDeltaTime, validOptions)
-  if (!staysWithinItsSpan(body, sneakClamped.success, validOptions)) {
-    return resolution
-  }
-  return Result.flatMap(resolution, (settled) =>
-    Result.flatMap(overlapsBlockAt(validOptions, settled.body), (endsInside) => {
-      if (!endsInside) {
-        return Result.succeed(settled)
-      }
-      return Result.flatMap(overlapsBlockAt(validOptions, body), (beganInside) => {
-        if (beganInside) {
-          return Result.succeed(settled)
-        }
-        return resolveBodyWithValidatedOptions(sneakClamped.success, validDeltaTime, validOptions, body)
-      })
-    }),
+  return Result.map(
+    settleStep(body, sneakClamped.success, validDeltaTime, validOptions),
+    (settled) => reportCollision(sneakClamped.success, settled),
   )
 }
 
@@ -472,7 +494,7 @@ export const stepWorld = (
   deltaTime: DeltaTimeSecs,
   options: ResolveOptions,
   integration: IntegrationOptions = {},
-): Result.Result<ReadonlyArray<Resolution>, ResolveError> => {
+): Result.Result<ReadonlyArray<StepResolution>, ResolveError> => {
   const checkedOptions = validateResolveOptions(options)
   if (Result.isFailure(checkedOptions)) {
     return Result.fail(checkedOptions.failure)

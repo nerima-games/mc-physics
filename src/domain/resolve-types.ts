@@ -43,6 +43,11 @@ export type Resolution = {
   readonly hazards: BlockHazards
 }
 
+export type StepResolution = Resolution & {
+  /** Whether a block stopped the body on X or Z in this step. The edge limit while sneaking does not count. */
+  readonly horizontalCollision: boolean
+}
+
 export type HorizontalPosition = {
   readonly x: PositionAxis
   readonly z: PositionAxis

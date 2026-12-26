@@ -42,6 +42,8 @@ export type MovementContext = Readonly<{
   readonly isGrounded: boolean
   readonly inFluid: boolean
   readonly climbable: boolean
+  /** `StepResolution.horizontalCollision` of the last step. Without it only a jump climbs. */
+  readonly horizontalCollision?: boolean
   /** The block supporting the entity, used to select ground slipperiness. */
   readonly surfaceBlockId: BlockId | null
   /** Blocks touching the entity, used for drag and climbable behavior. */
@@ -208,6 +210,7 @@ export const validateMovementContext = (value: unknown): Result.Result<MovementC
   }
   const {
     climbable,
+    horizontalCollision = false,
     inFluid,
     isGrounded,
     movementBlockIds: rawMovementBlockIds,
@@ -215,6 +218,9 @@ export const validateMovementContext = (value: unknown): Result.Result<MovementC
   } = value
   if (typeof isGrounded !== 'boolean' || typeof inFluid !== 'boolean' || typeof climbable !== 'boolean') {
     return Result.fail(new RangeError('movement context flags must be booleans'))
+  }
+  if (typeof horizontalCollision !== 'boolean') {
+    return Result.fail(new RangeError('horizontalCollision must be a boolean'))
   }
   if (!Array.isArray(rawMovementBlockIds)) {
     return Result.fail(new RangeError('movementBlockIds must be an array'))
@@ -230,6 +236,7 @@ export const validateMovementContext = (value: unknown): Result.Result<MovementC
     Result.all([checkedSurfaceBlockId, checkedMovementBlockIds]),
     ([validSurfaceBlockId, validMovementBlockIds]): MovementContext => ({
       climbable,
+      horizontalCollision,
       inFluid,
       isGrounded,
       movementBlockIds: validMovementBlockIds,
@@ -344,6 +351,10 @@ const frictionForMovement = (
 const movementIsClimbable = (context: MovementContext, coefficients: ReadonlyArray<MovementCoefficients>): boolean =>
   context.climbable || coefficients.some((value) => value.climbable)
 
+/** As in Java, a climbing body rises only while it jumps or when a wall has just stopped it. */
+const isPushedUp = (input: MovementInput, context: MovementContext): boolean =>
+  input.jumpPressed || context.horizontalCollision === true
+
 const horizontalMomentumMultiplier = (coefficients: ReadonlyArray<MovementCoefficients>): number =>
   coefficients.reduce((multiplier, value) => multiplier * Number(value.horizontalMomentumMultiplier), 1)
 
@@ -424,7 +435,7 @@ export const applyMovementInput = (
       )
     }
     if (isClimbable) {
-      if (validInput.forward > 0 || validInput.jumpPressed) {
+      if (isPushedUp(validInput, validContext)) {
         nextVy = Math.max(nextVy, Number(validConfig.climbSpeed))
       }
       nextVy = Math.max(nextVy, -Number(validConfig.climbDescentMaxSpeed))
@@ -472,7 +483,7 @@ export const applyMovementFriction = (
     const nextVz = Number(checkedBody.success.vz) * horizontalMultiplier
     let nextVy = Number(checkedBody.success.vy) * verticalMultiplier
     if (isClimbable) {
-      if (validInput.forward > 0 || validInput.jumpPressed) {
+      if (isPushedUp(validInput, validContext)) {
         nextVy = Math.max(nextVy, Number(validConfig.climbSpeed))
       }
       nextVy = Math.max(nextVy, -Number(validConfig.climbDescentMaxSpeed))

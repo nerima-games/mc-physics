@@ -465,6 +465,9 @@ describe('movement input validation', () => {
     expect(Result.isFailure(applyMovementFrictionResult(invalidBody, inputOf(), contextOf()))).toBe(true)
 
     expect(Result.isFailure(validateMovementInput(null))).toBe(true)
+    const invalidCollision = contextOf()
+    Object.defineProperty(invalidCollision, 'horizontalCollision', { value: 'wall', enumerable: true })
+    expect(Result.isFailure(applyMovementFrictionResult(bodyOf(), inputOf(), invalidCollision))).toBe(true)
     const invalidButtons = inputOf()
     Object.defineProperty(invalidButtons, 'sprint', { value: 'fast' })
     expect(Result.isFailure(validateMovementInput(invalidButtons))).toBe(true)
