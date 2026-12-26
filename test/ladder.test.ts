@@ -8,7 +8,7 @@ import type { Body } from '../src/domain/integrate'
 import { resolveOptionsFromKernel } from '../src/domain/kernel-world'
 import { applyMovementFriction, applyMovementInput, type MovementContext, type MovementInput } from '../src/domain/movement'
 import { BlockLength, BlocksPerSecond } from '../src/domain/physical-units'
-import { resolveBody, resolveWorld, stepBody, stepWorld, type Resolution, type ResolveOptions } from '../src/domain/resolve'
+import { stepBody, stepWorld, type ResolveOptions, type StepResolution } from '../src/domain/resolve'
 
 type Facing = 'north' | 'south' | 'east' | 'west'
 type Cells = (x: number, y: number, z: number) => 'stone' | 'ladder' | null
@@ -83,7 +83,7 @@ const walk = (cells: Cells, facing: Facing, start: Body, input: MovementInput, t
   let isGrounded = true
   for (let tick = 0; tick < ticks; tick += 1) {
     const pushed: Body = unwrap(applyMovementInput(body, input, contextOf(body, isGrounded, false)))
-    const moved: Resolution = unwrap(stepBody(pushed, TICK, options))
+    const moved: StepResolution = unwrap(stepBody(pushed, TICK, options))
     isGrounded = moved.isGrounded
     body = unwrap(applyMovementFriction(moved.body, input, contextOf(moved.body, isGrounded, moved.horizontalCollision)))
     path.push(body)
@@ -109,14 +109,14 @@ describe('a ladder in the open, on a single block', () => {
   it.each(FACINGS)('does not let a sneaking player walk off the edge (facing %s)', (facing) => {
     const path = walk(cells, facing, standingAt(8.5, 1, 8.5), keys({ forward: 1, sneak: true }), 120)
 
-    expect(lowestFoot(path)).toBeGreaterThanOrEqual(1)
+    expect(lowestFoot(path)).toBeCloseTo(1, 9)
     expect(Number(last(path).z)).toBeCloseTo(8 - HALF_WIDTH, 1)
   })
 
   it.each(['north', 'east', 'west'] as const)('does not lift a player who walks past it (facing %s)', (facing) => {
     const path = walk(cells, facing, standingAt(8.5, 1, 8.5), keys({ forward: 1 }), 10)
 
-    expect(highestFoot(path)).toBe(1)
+    expect(highestFoot(path)).toBeCloseTo(1, 9)
   })
 })
 
@@ -145,7 +145,7 @@ describe('five rungs on a wall', () => {
   })
 
   it('does not climb without a key', () => {
-    expect(highestFoot(walk(cells, 'south', foot, keys({}), 20))).toBe(1)
+    expect(highestFoot(walk(cells, 'south', foot, keys({}), 20))).toBeCloseTo(1, 9)
   })
 })
 
@@ -167,13 +167,6 @@ describe('horizontalCollision', () => {
   ])('reports $name as $expected', ({ body, expected }) => {
     expect(unwrap(stepBody(body, TICK, options)).horizontalCollision).toBe(expected)
     expect(unwrap(stepWorld([body], TICK, options)).map((result) => result.horizontalCollision)).toEqual([expected])
-  })
-
-  it('is reported when only contacts are settled', () => {
-    const inside = moving(1.75, 0.5, 4, 0)
-
-    expect(unwrap(resolveBody(inside, TICK, options)).horizontalCollision).toBe(true)
-    expect(unwrap(resolveWorld([inside], TICK, options)).map((result) => result.horizontalCollision)).toEqual([true])
   })
 
   it('does not count the edge that holds a sneaking player', () => {

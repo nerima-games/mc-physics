@@ -42,7 +42,7 @@ export type MovementContext = Readonly<{
   readonly isGrounded: boolean
   readonly inFluid: boolean
   readonly climbable: boolean
-  /** `Resolution.horizontalCollision` of the last step. Without it only a jump climbs. */
+  /** `StepResolution.horizontalCollision` of the last step. Without it only a jump climbs. */
   readonly horizontalCollision?: boolean
   /** The block supporting the entity, used to select ground slipperiness. */
   readonly surfaceBlockId: BlockId | null

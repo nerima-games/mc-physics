@@ -10,6 +10,7 @@ import {
   type Resolution,
   type ResolveError,
   type ResolveOptions,
+  type StepResolution,
 } from './resolve-types.js'
 import { clampAxis, resolveVertical } from './resolve-axis.js'
 import { hasGroundSupportWithinStep, isSupported, overlapsBlock, tryStepUp } from './resolve-support.js'
@@ -26,6 +27,7 @@ export type {
   Resolution,
   ResolveError,
   ResolveOptions,
+  StepResolution,
 } from './resolve-types.js'
 
 const MAX_SNEAK_STEP_DOWN = 0.6
@@ -136,10 +138,8 @@ const validateResolveOptions = (options: ResolveOptions): Result.Result<ResolveO
   return Result.succeed(checkedOptions)
 }
 
-type SettledBody = Omit<Resolution, 'horizontalCollision'>
-
 /** `moving` is the body as it entered collision, after any edge limit has cut its speed. */
-const reportCollision = (moving: Body, settled: SettledBody): Resolution => {
+const reportCollision = (moving: Body, settled: Resolution): StepResolution => {
   const { vx, vz } = settled.body
   return {
     ...settled,
@@ -152,7 +152,7 @@ const finishResolution = (
   isGrounded: boolean,
   box: AABB,
   options: ResolveOptions,
-): Result.Result<SettledBody, ResolveError> => {
+): Result.Result<Resolution, ResolveError> => {
   const { environment, blockShapeAt, blockIdAt, blockStateAt, customBlockShapeStateAt } = options
   let environmentWithShapes: BlockEnvironment = environment
   if (typeof environment.blockShapeAt === 'undefined' && typeof blockShapeAt === 'function') {
@@ -172,7 +172,7 @@ const finishResolution = (
       customBlockShapeStateAt: effectiveCustomBlockShapeStateAt,
     }
   }
-  return Result.map(sampleBlockHazards(box, environmentWithShapes), (hazards): SettledBody => ({ body, hazards, isGrounded }))
+  return Result.map(sampleBlockHazards(box, environmentWithShapes), (hazards): Resolution => ({ body, hazards, isGrounded }))
 }
 
 /**
@@ -192,7 +192,7 @@ const resolveBodyWithValidatedOptions = (
   validDeltaTime: DeltaTimeSecs,
   validOptions: ResolveOptions,
   start: HorizontalPosition | null = null,
-): Result.Result<SettledBody, ResolveError> => {
+): Result.Result<Resolution, ResolveError> => {
   const { column, displacement } = columnToSettleIn(body, validDeltaTime, start)
   const initialBox = boxAt(validOptions, column.x, body.y, column.z)
   if (Result.isFailure(initialBox)) {
@@ -332,10 +332,7 @@ export const resolveBody = (
   if (Result.isFailure(checkedDeltaTime)) {
     return Result.fail(checkedDeltaTime.failure)
   }
-  return Result.map(
-    resolveBodyWithValidatedOptions(body, checkedDeltaTime.success, checkedOptions.success),
-    (settled) => reportCollision(body, settled),
-  )
+  return resolveBodyWithValidatedOptions(body, checkedDeltaTime.success, checkedOptions.success)
 }
 
 export const resolveWorld = (
@@ -352,10 +349,7 @@ export const resolveWorld = (
     return Result.fail(checkedDeltaTime.failure)
   }
   return Result.all(bodies.map((body) =>
-    Result.map(
-      resolveBodyWithValidatedOptions(body, checkedDeltaTime.success, checkedOptions.success),
-      (settled) => reportCollision(body, settled),
-    ),
+    resolveBodyWithValidatedOptions(body, checkedDeltaTime.success, checkedOptions.success),
   ))
 }
 
@@ -435,7 +429,7 @@ const settleStep = (
   moving: Body,
   validDeltaTime: DeltaTimeSecs,
   validOptions: ResolveOptions,
-): Result.Result<SettledBody, ResolveError> => {
+): Result.Result<Resolution, ResolveError> => {
   let collisionSafe: Result.Result<Body, ResolveError>
   if (body.kind === 'dynamic') {
     collisionSafe = resolveSweptMotionFromValidated(body, moving, validOptions)
@@ -470,7 +464,7 @@ export const stepBody = (
   deltaTime: DeltaTimeSecs,
   options: ResolveOptions,
   integration: IntegrationOptions = {},
-): Result.Result<Resolution, ResolveError> => {
+): Result.Result<StepResolution, ResolveError> => {
   const checkedOptions = validateResolveOptions(options)
   if (Result.isFailure(checkedOptions)) {
     return Result.fail(checkedOptions.failure)
@@ -500,7 +494,7 @@ export const stepWorld = (
   deltaTime: DeltaTimeSecs,
   options: ResolveOptions,
   integration: IntegrationOptions = {},
-): Result.Result<ReadonlyArray<Resolution>, ResolveError> => {
+): Result.Result<ReadonlyArray<StepResolution>, ResolveError> => {
   const checkedOptions = validateResolveOptions(options)
   if (Result.isFailure(checkedOptions)) {
     return Result.fail(checkedOptions.failure)
