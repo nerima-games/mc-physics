@@ -36,6 +36,7 @@ const bodyAt = (y: number, vy = 0): Body => ({
 const resolutionAt = (y: number, isGrounded: boolean): Resolution => ({
   body: bodyAt(y),
   isGrounded,
+  horizontalCollision: false,
   hazards: { contactDamage: BlockContactDamage(0), suffocating: false, climbable: false },
 })
 

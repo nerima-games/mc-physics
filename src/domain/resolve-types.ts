@@ -40,6 +40,8 @@ export type ResolveOptions = {
 export type Resolution = {
   readonly body: Body
   readonly isGrounded: boolean
+  /** Whether a block stopped the body on X or Z in this step. The edge limit while sneaking does not count. */
+  readonly horizontalCollision: boolean
   readonly hazards: BlockHazards
 }
 

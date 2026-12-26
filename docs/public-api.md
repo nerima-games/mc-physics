@@ -26,7 +26,7 @@ Physics-specific brands are exported for `BlockLength`, `BlocksPerSecond`, `Bloc
 
 `ResolveOptions` supplies body dimensions, a required `BlockEnvironment`, and a block-properties lookup, with optional block geometry, step height, and bounce coefficient lookup. `resolveBody`, `resolveWorld`, `stepBody`, and `stepWorld` return `Result` values. `stepBody` and `stepWorld` integrate before resolving collision.
 
-`Resolution` contains the resolved `body`, `isGrounded`, and `hazards`. `hazards` contains `contactDamage`, `suffocating`, and `climbable`. The resolver calls `sampleBlockHazards` once for the final post-collision AABB, including when the resolved body is not dynamic. `sampleBlockHazards` returns `Result<BlockHazards, EnvironmentError>`. The caller decides how to apply contact damage, suffocation, or climbing effects.
+`Resolution` contains the resolved `body`, `isGrounded`, `horizontalCollision`, and `hazards`. `horizontalCollision` is true when a block stopped the body on X or Z in this step; the edge limit while sneaking and a completed step-up do not count. `hazards` contains `contactDamage`, `suffocating`, and `climbable`. The resolver calls `sampleBlockHazards` once for the final post-collision AABB, including when the resolved body is not dynamic. `sampleBlockHazards` returns `Result<BlockHazards, EnvironmentError>`. The caller decides how to apply contact damage, suffocation, or climbing effects.
 
 `BlockEnvironment` injects a block sample query and may supply state-specific geometry. `BlockAt` and `BlockPropertiesAt` return Effect `Result` values so ID validation and registry-resolution failures reach the caller. `blockAtFromKernel`, `blockPropertiesAtFromKernel`, `blockEnvironmentFromKernel`, and `resolveOptionsFromKernel` adapt a numeric block-ID query to the package contracts. A missing or empty ID, or a successful registry lookup that returns `undefined`, becomes `Result.succeed(null)`; validation and registry failures remain `Result` failures.
 
@@ -34,7 +34,7 @@ Physics-specific brands are exported for `BlockLength`, `BlocksPerSecond`, `Bloc
 
 ## Movement and creative flight
 
-`MovementInput` carries forward and strafe axes, yaw, sprint, sneak, and jump input. `MovementConfig` supplies speeds and accelerations. `applyMovementInput` and `applyKnockback` return `Result<Body, BrandError>`; sneak speed takes precedence over sprint speed, and knockback applies a validated velocity impulse.
+`MovementInput` carries forward and strafe axes, yaw, sprint, sneak, and jump input. `MovementConfig` supplies speeds and accelerations. `applyMovementInput` and `applyKnockback` return `Result<Body, BrandError>`; sneak speed takes precedence over sprint speed, and knockback applies a validated velocity impulse. On a climbable block, only `jumpPressed` or `MovementContext.horizontalCollision` makes the body rise; pass the value of the step that has just run to `applyMovementFriction`.
 
 `CreativeFlightState` and `CreativeFlightInput` support pure flight state transitions. `createCreativeFlightState` starts disabled. `toggleCreativeFlight(state, canFly, togglePressed)` handles one toggle event per call and disables flight when `canFly` is false. `applyCreativeFlightInput` returns `Result<Body, BrandError>` and sets `body.vy` while flight is enabled; no vertical key, or both vertical keys, sets `body.vy` to zero. It does not change game mode or automatically disable flight on landing. The host owns event timing and the game-mode state; host-level flight controls belong in the host's E2E tests.
 
