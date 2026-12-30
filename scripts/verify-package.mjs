@@ -77,6 +77,7 @@ const expectedExports = [
   'blockEnvironmentFromKernel',
   'blockPropertiesAtFromKernel',
   'blockShapeForCustomState',
+  'blockShapesAt',
   'blockVectorResult',
   'centreOfFoot',
   'clampFrameDelta',
