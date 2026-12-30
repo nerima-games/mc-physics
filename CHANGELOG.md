@@ -1,5 +1,11 @@
 # @nerima-games/mc-physics
 
+## 0.8.0
+
+### Minor Changes
+
+- Expose cell collision shapes and preserve static snow collision for omitted or zero state codes.
+
 ## 0.7.1
 
 ### Patch Changes
