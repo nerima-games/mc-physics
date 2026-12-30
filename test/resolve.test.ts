@@ -337,6 +337,69 @@ const kernelStateShapeTuples = (
   return tuplesOfAABBs(unwrap(blockShapesAtResult(options, 0, 0, 0)))
 }
 
+describe('brewing stand and cauldron collision shapes', () => {
+  it('matches the extracted brewing stand boxes', () => {
+    expect(kernelStateShapeTuples('brewing_stand')).toEqual([
+      [0.0625, 0, 0.0625, 0.9375, 0.125, 0.9375],
+      [0.4375, 0.125, 0.4375, 0.5625, 0.875, 0.5625],
+    ])
+  })
+
+  it.each(['cauldron', 'water_cauldron'] as const)('matches the extracted %s boxes', (blockType) => {
+    expect(kernelStateShapeTuples(blockType)).toEqual([
+      [0, 0.1875, 0, 1, 0.25, 1], [0.875, 0.1875, 0, 1, 1, 1], [0, 0.1875, 0, 0.125, 1, 1],
+      [0, 0.1875, 0.875, 1, 1, 1], [0, 0.1875, 0, 1, 1, 0.125],
+      [0.75, 0, 0, 1, 1, 0.125], [0, 0, 0.875, 0.25, 1, 1], [0.875, 0, 0.75, 1, 1, 1],
+      [0, 0, 0, 0.25, 1, 0.125], [0.75, 0, 0.875, 1, 1, 1], [0, 0, 0, 0.125, 1, 0.25],
+      [0.875, 0, 0, 1, 1, 0.25], [0, 0, 0.75, 0.125, 1, 1],
+    ])
+  })
+
+  it.each(['cauldron', 'water_cauldron'] as const)('keeps the %s cavity open and its walls, floor, and feet solid', (blockType) => {
+    const boxes = kernelStateShapeTuples(blockType)
+    const overlaps = (probe: BoxTuple) => boxes.some((box) =>
+      box[0] < probe[3] && box[3] > probe[0] &&
+      box[1] < probe[4] && box[4] > probe[1] &&
+      box[2] < probe[5] && box[5] > probe[2],
+    )
+    expect(overlaps([0.4, 0.4, 0.4, 0.6, 0.6, 0.6])).toBe(false)
+    expect(overlaps([0.4, 0.1, 0.4, 0.6, 0.1875, 0.6])).toBe(false)
+    expect(overlaps([0.4, 0.1875, 0.4, 0.6, 0.2, 0.6])).toBe(true)
+    expect(overlaps([0.01, 0.4, 0.4, 0.1, 0.6, 0.6])).toBe(true)
+    expect(overlaps([0.01, 0.01, 0.01, 0.1, 0.1, 0.1])).toBe(true)
+    expect(overlaps([1, 0.4, 0.4, 1.1, 0.6, 0.6])).toBe(false)
+  })
+
+  it('uses the same shape for all bottle and water levels', () => {
+    const brewingShape = kernelStateShapeTuples('brewing_stand')
+    for (const hasBottle0 of [false, true]) {
+      for (const hasBottle1 of [false, true]) {
+        for (const hasBottle2 of [false, true]) {
+          expect(kernelStateShapeTuples('brewing_stand', {
+            has_bottle_0: hasBottle0, has_bottle_1: hasBottle1, has_bottle_2: hasBottle2,
+          })).toEqual(brewingShape)
+        }
+      }
+    }
+    for (const level of [1, 2, 3]) {
+      expect(kernelStateShapeTuples('water_cauldron', { level })).toEqual(kernelStateShapeTuples('cauldron'))
+    }
+  })
+
+  it.each(['brewing_stand', 'cauldron', 'water_cauldron'] as const)('preserves overrides and validation for %s', (blockType) => {
+    const blockId = blockIdFor(blockType)
+    const options = resolveOptionsFromKernel({
+      blockIdAt: () => blockId,
+      blockStateAt: () => undefined,
+      blockShapeAt: () => null,
+      halfWidth: BlockLength(0.1),
+      halfHeight: HalfHeight(0.1),
+    })
+    expect(unwrap(blockShapesAtResult(options, 0, 0, 0))).toEqual([])
+    expect(Result.isFailure(kernelBlockStateForCell(blockId, 0xffff_ffff))).toBe(true)
+  })
+})
+
 const SIX_WAY_FACINGS = ['north', 'east', 'south', 'west', 'up', 'down'] as const satisfies readonly BlockStateFacing[]
 const HORIZONTAL_FACINGS = ['north', 'south', 'west', 'east'] as const satisfies readonly BlockFacing[]
 const sortedBoxTuples = (boxes: ReadonlyArray<BoxTuple>): ReadonlyArray<BoxTuple> => [...boxes].sort((left, right) => {
@@ -1526,6 +1589,15 @@ describe('kernel state-specific collision shapes', () => {
               expect(stateShapeTuples({ kind: 'door', facing, hinge, open, half })).toEqual(expected)
             })
           }
+        }
+      }
+    }
+    for (const facing of ['north', 'east', 'south', 'west'] as const) {
+      for (const hinge of ['left', 'right'] as const) {
+        for (const half of K1_DOOR_HALF_VALUES) {
+          it(`door_open, ${facing}, ${hinge} hinge, ${half} half`, () => {
+            expect(kernelStateShapeTuples('door_open', { facing, hinge, half })).toEqual([panel[openEdge[facing][hinge]]])
+          })
         }
       }
     }

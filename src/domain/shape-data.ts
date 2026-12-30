@@ -72,6 +72,27 @@ const localBox = (minX: number, minY: number, minZ: number, maxX: number, maxY: 
   minZ: PositionAxis(minZ),
 })
 
+const BREWING_STAND_SHAPE: ReadonlyArray<AABB> = [
+  localBox(ONE_SIXTEENTH, 0, ONE_SIXTEENTH, FIFTEEN_SIXTEENTHS, TWO_SIXTEENTHS, FIFTEEN_SIXTEENTHS),
+  localBox(SEVEN_SIXTEENTHS, TWO_SIXTEENTHS, SEVEN_SIXTEENTHS, NINE_SIXTEENTHS, FOURTEEN_SIXTEENTHS, NINE_SIXTEENTHS),
+]
+
+const CAULDRON_SHAPE: ReadonlyArray<AABB> = [
+  localBox(0, THREE_SIXTEENTHS, 0, 1, FOUR_SIXTEENTHS, 1),
+  localBox(FOURTEEN_SIXTEENTHS, THREE_SIXTEENTHS, 0, 1, 1, 1),
+  localBox(0, THREE_SIXTEENTHS, 0, TWO_SIXTEENTHS, 1, 1),
+  localBox(0, THREE_SIXTEENTHS, FOURTEEN_SIXTEENTHS, 1, 1, 1),
+  localBox(0, THREE_SIXTEENTHS, 0, 1, 1, TWO_SIXTEENTHS),
+  localBox(TWELVE_SIXTEENTHS, 0, 0, 1, 1, TWO_SIXTEENTHS),
+  localBox(0, 0, FOURTEEN_SIXTEENTHS, FOUR_SIXTEENTHS, 1, 1),
+  localBox(FOURTEEN_SIXTEENTHS, 0, TWELVE_SIXTEENTHS, 1, 1, 1),
+  localBox(0, 0, 0, FOUR_SIXTEENTHS, 1, TWO_SIXTEENTHS),
+  localBox(TWELVE_SIXTEENTHS, 0, FOURTEEN_SIXTEENTHS, 1, 1, 1),
+  localBox(0, 0, 0, TWO_SIXTEENTHS, 1, FOUR_SIXTEENTHS),
+  localBox(FOURTEEN_SIXTEENTHS, 0, 0, 1, 1, FOUR_SIXTEENTHS),
+  localBox(0, 0, TWELVE_SIXTEENTHS, TWO_SIXTEENTHS, 1, 1),
+]
+
 /** The shape a full block occupies within its own cell: the whole unit cube. */
 export const FULL_BLOCK_SHAPE: AABB = {
   maxX: PositionAxis(1),
@@ -740,6 +761,11 @@ export const blockShapeForKernelState = (
   state: EffectiveBlockStateValues,
 ): BlockShape | null | undefined => {
   switch (blockType) {
+    case 'brewing_stand':
+      return BREWING_STAND_SHAPE
+    case 'cauldron':
+    case 'water_cauldron':
+      return CAULDRON_SHAPE
     case 'piston':
     case 'sticky_piston':
       return pistonShapeForState(state)
