@@ -8,6 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { Option, Result } from 'effect'
+import { blockIdOf, encodeBlockState } from '@nerima-games/mc-kernel'
 import * as physics from '../src/index'
 
 describe('public API surface', () => {
@@ -60,6 +61,7 @@ describe('public API surface', () => {
         'stepWorld',
         'maxSpeedWithoutTunnelling',
         'clampSneakEdge',
+        'blockShapesAt',
         'SNEAK_EDGE_STEP_HEIGHT',
         // dda
         'voxelRaycast',
@@ -127,6 +129,56 @@ describe('public API surface', () => {
         'velocityVectorResult',
       ]
       expect(Object.keys(physics).sort()).toEqual([...expected].sort())
+  })
+})
+
+describe('public cell collision shapes', () => {
+  it('returns world-space boxes from the authoritative callback', () => {
+    const result = physics.blockShapesAt({
+      blockPropertiesAt: () => Result.succeed(null),
+      blockShapeAt: () => physics.FULL_BLOCK_SHAPE,
+    }, 2, -3, 4)
+    expect(Result.isSuccess(result)).toBe(true)
+    if (Result.isSuccess(result)) {
+      expect(result.success).toEqual([{ minX: 2, minY: -3, minZ: 4, maxX: 3, maxY: -2, maxZ: 5 }])
+    }
+  })
+
+  it('returns a failure for non-integer cell coordinates', () => {
+    const result = physics.blockShapesAt({ blockPropertiesAt: () => Result.succeed(null) }, 0.5, 0, 0)
+    expect(Result.isFailure(result)).toBe(true)
+  })
+
+  it('rejects a state lookup without an ID before calling an override', () => {
+    let called = false
+    const result = physics.blockShapesAt({
+      blockPropertiesAt: () => Result.succeed(null),
+      blockStateAt: () => undefined,
+      blockShapeAt: () => {
+        called = true
+        return null
+      },
+    }, 0, 0, 0)
+    expect(Result.isFailure(result)).toBe(true)
+    expect(called).toBe(false)
+  })
+
+  it('selects kernel geometry before custom state and lets an override replace it', () => {
+    const id = Option.getOrThrow(blockIdOf('brewing_stand'))
+    const state = Result.getOrThrow(encodeBlockState(id, {}))
+    const options: physics.BlockShapeOptions = {
+      blockIdAt: () => id,
+      blockStateAt: () => state,
+      customBlockShapeStateAt: () => ({ kind: 'carpet' }),
+      blockPropertiesAt: () => Result.succeed(null),
+    }
+    const shapes = Result.getOrThrow(physics.blockShapesAt(options, 0, 0, 0))
+    expect(shapes).toHaveLength(2)
+    expect(Result.getOrThrow(physics.blockShapesAt({ ...options, blockShapeAt: () => null }, 0, 0, 0))).toEqual([])
+    expect(Result.getOrThrow(physics.blockShapesAt({
+      blockPropertiesAt: options.blockPropertiesAt,
+      customBlockShapeStateAt: () => ({ kind: 'carpet' }),
+    }, 0, 0, 0))).toHaveLength(1)
   })
 })
 

@@ -12,6 +12,10 @@ export type ResolveError = EnvironmentError
 
 export type BlockPropertiesAt = (bx: BlockAxis, by: BlockAxis, bz: BlockAxis) => Result.Result<BlockProperties | null, BlockLookupError>
 
+export type BlockShapeOptions = Pick<ResolveOptions, 'blockPropertiesAt' | 'blockShapeAt' | 'blockIdAt' | 'blockStateAt' | 'customBlockShapeStateAt'> & {
+  readonly environment?: Pick<BlockEnvironment, 'blockIdAt' | 'blockStateAt' | 'customBlockShapeStateAt'>
+}
+
 export type ResolveOptions = {
   readonly halfWidth: BlockLength
   readonly halfHeight: HalfHeight
@@ -21,7 +25,7 @@ export type ResolveOptions = {
   readonly blockShapeAt?: BlockShapeAt
   /** Kernel block identity for resolving the encoded state at each cell. */
   readonly blockIdAt?: NonNullable<BlockEnvironment['blockIdAt']>
-  /** Encoded kernel state; undefined selects the kernel default for the block id. */
+  /** Encoded kernel state; undefined selects the default except for snow collision. */
   readonly blockStateAt?: BlockStateAt
   /** Per-cell PH1 state for geometry not represented in the kernel definition table. */
   readonly customBlockShapeStateAt?: CustomBlockShapeStateAt
