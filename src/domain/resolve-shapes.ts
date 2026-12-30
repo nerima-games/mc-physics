@@ -9,6 +9,7 @@ import {
   entityAABB,
 } from './coordinates.js'
 import { BlockAxis, type PositionAxis } from '@nerima-games/mc-kernel'
+import type { BlockShapeOptions, ResolveError, ResolveOptions } from './resolve-types.js'
 import {
   type KernelBlockState,
   blockShapeForCustomState,
@@ -16,7 +17,6 @@ import {
   blockShapeLookupResult,
   kernelBlockStateForCell,
 } from './shape-data.js'
-import type { BlockShapeOptions, ResolveError, ResolveOptions } from './resolve-types.js'
 import { Result } from 'effect'
 
 const EMPTY_SHAPES: ReadonlyArray<AABB> = []
@@ -47,7 +47,7 @@ export const blockShapesAtAxes = (
   const blockStateAt = options.blockStateAt ?? options.environment?.blockStateAt
   const blockIdAt = options.blockIdAt ?? options.environment?.blockIdAt
   const customBlockShapeStateAt = options.customBlockShapeStateAt ?? options.environment?.customBlockShapeStateAt
-  let encodedState: ReturnType<NonNullable<BlockShapeOptions['blockStateAt']>> = undefined
+  let encodedState: ReturnType<NonNullable<BlockShapeOptions['blockStateAt']>> = globalThis.undefined
   let stateContext: Result.Result<KernelBlockState | null | undefined, ResolveError>
   if (typeof blockStateAt === 'function') {
     encodedState = blockStateAt(blockX, blockY, blockZ)
