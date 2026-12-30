@@ -33,7 +33,7 @@ export type {
   EffectiveBlockStateValues,
 }
 
-/** Encoded state stored for a block cell; undefined asks the kernel for its default. */
+/** Encoded state stored for a block cell; undefined selects the default except for snow collision. */
 export type BlockStateAt = (bx: BlockAxis, by: BlockAxis, bz: BlockAxis) => EncodedBlockState | undefined
 
 /** State-specific geometry outside the kernel's current block-state table. */

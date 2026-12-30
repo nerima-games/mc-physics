@@ -642,7 +642,7 @@ const expectedBedShape = (state: Extract<BlockShapeStateInput, { kind: 'bed' }>)
 }
 
 const expectedSnowShape = (state: Extract<BlockShapeStateInput, { kind: 'snow' }>): ReadonlyArray<BoxTuple> =>
-  state.layers === 1 ? [] : [[0, 0, 0, 1, ((state.layers - 1) * 2) / 16, 1]]
+  state.layers === 1 ? [[0, 0, 0, 1, 1, 1]] : [[0, 0, 0, 1, ((state.layers - 1) * 2) / 16, 1]]
 
 const assertNeverShapeState = (state: never): never => {
   throw new Error(`Unexpected shape state: ${String(state)}`)
@@ -1081,7 +1081,7 @@ describe('kernel state-specific collision shapes', () => {
     for (const layers of KERNEL_SNOW_LAYER_VALUES) {
       const expectedHeight = (2 * layers - 2) / 16
       expect(stateShapeTuples({ kind: 'snow', layers })).toEqual(
-        layers === 1 ? [] : [[0, 0, 0, 1, expectedHeight, 1]],
+        layers === 1 ? full : [[0, 0, 0, 1, expectedHeight, 1]],
       )
     }
     for (const layers of [0, 9, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -1108,8 +1108,31 @@ describe('kernel state-specific collision shapes', () => {
     expect(unwrap(blockShapeLookupResult(Result.succeed(CACTUS_SHAPE)))).toBe(CACTUS_SHAPE)
   })
 
-  it('treats the first snow layer as empty collision geometry', () => {
-    expect(kernelStateShapeTuples('snow', { layers: 1 })).toEqual([])
+  it('keeps direct first-layer snow geometry empty', () => {
+    expect(blockShapeForKernelState('snow', { layers: 1 })).toBeNull()
+  })
+
+  it.each(['omitted', 'zero'] as const)('uses static snow geometry when the stored code is %s', (stored) => {
+    const snowId = blockIdFor('snow')
+    const zero = unwrap(encodeBlockState(snowId, { layers: 1 }))
+    expect(Number(zero)).toBe(0)
+    const options = withWorld(() => true, {
+      blockIdAt: () => snowId,
+      blockStateAt: () => stored === 'zero' ? zero : undefined,
+    })
+    expect(tuplesOfAABBs(unwrap(blockShapesAtResult(options, 0, 0, 0)))).toEqual([[0, 0, 0, 1, 1, 1]])
+  })
+
+  it('uses the supplied static fallback for zero snow and preserves an override', () => {
+    const snowId = blockIdFor('snow')
+    const zero = unwrap(encodeBlockState(snowId, { layers: 1 }))
+    const options = withWorld(() => false, {
+      blockIdAt: () => snowId,
+      blockStateAt: () => zero,
+    })
+    expect(unwrap(blockShapesAtResult(options, 0, 0, 0))).toEqual([])
+    expect(unwrap(blockShapesAtResult({ ...options, blockShapeAt: () => FULL_BLOCK_SHAPE }, 0, 0, 0)))
+      .toEqual([FULL_BLOCK_SHAPE])
   })
 
   it('uses kernel defaults only for an omitted state and fails closed at state boundaries', () => {

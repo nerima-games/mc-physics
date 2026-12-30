@@ -66,6 +66,8 @@ export * from './domain/piston.js'
 export * from './domain/physical-units.js'
 export * from './domain/projectile.js'
 export * from './domain/resolve.js'
+export { blockShapesAt } from './domain/resolve-shapes.js'
+export type { BlockShapeOptions } from './domain/resolve-types.js'
 export {
   CACTUS_SHAPE,
   COLLISION_SHAPE_AABBS,

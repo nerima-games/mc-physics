@@ -9,6 +9,7 @@ import {
   entityAABB,
 } from './coordinates.js'
 import { BlockAxis, type PositionAxis } from '@nerima-games/mc-kernel'
+import type { BlockShapeOptions, ResolveError, ResolveOptions } from './resolve-types.js'
 import {
   type KernelBlockState,
   blockShapeForCustomState,
@@ -16,7 +17,6 @@ import {
   blockShapeLookupResult,
   kernelBlockStateForCell,
 } from './shape-data.js'
-import type { ResolveError, ResolveOptions } from './resolve-types.js'
 import { Result } from 'effect'
 
 const EMPTY_SHAPES: ReadonlyArray<AABB> = []
@@ -39,17 +39,19 @@ const blockAabbsForShape = (
 }
 
 export const blockShapesAtAxes = (
-  options: ResolveOptions,
+  options: BlockShapeOptions,
   blockX: ReturnType<typeof BlockAxis>,
   blockY: ReturnType<typeof BlockAxis>,
   blockZ: ReturnType<typeof BlockAxis>,
 ): Result.Result<ReadonlyArray<AABB>, ResolveError> => {
-  const blockStateAt = options.blockStateAt ?? options.environment.blockStateAt
-  const blockIdAt = options.blockIdAt ?? options.environment.blockIdAt
-  const customBlockShapeStateAt = options.customBlockShapeStateAt ?? options.environment.customBlockShapeStateAt
+  const blockStateAt = options.blockStateAt ?? options.environment?.blockStateAt
+  const blockIdAt = options.blockIdAt ?? options.environment?.blockIdAt
+  const customBlockShapeStateAt = options.customBlockShapeStateAt ?? options.environment?.customBlockShapeStateAt
+  let encodedState: ReturnType<NonNullable<BlockShapeOptions['blockStateAt']>> = globalThis.undefined
   let stateContext: Result.Result<KernelBlockState | null | undefined, ResolveError>
   if (typeof blockStateAt === 'function') {
-    stateContext = kernelBlockStateForCell(blockIdAt?.(blockX, blockY, blockZ), blockStateAt(blockX, blockY, blockZ))
+    encodedState = blockStateAt(blockX, blockY, blockZ)
+    stateContext = kernelBlockStateForCell(blockIdAt?.(blockX, blockY, blockZ), encodedState)
   } else {
     stateContext = Result.succeed(globalThis.undefined)
   }
@@ -64,7 +66,8 @@ export const blockShapesAtAxes = (
         context?.blockType,
       )), (shape) => blockAabbsForShape(blockX, blockY, blockZ, shape))
     }
-    if (context !== null && typeof context !== 'undefined') {
+    if (context !== null && typeof context !== 'undefined' &&
+      (context.blockType !== 'snow' || (typeof encodedState !== 'undefined' && encodedState !== 0))) {
       const stateShape = blockShapeForKernelState(context.blockType, context.values)
       if (typeof stateShape !== 'undefined') {
         return blockAabbsForShape(blockX, blockY, blockZ, stateShape)
@@ -89,8 +92,9 @@ export const blockShapesAtAxes = (
   })
 }
 
+/** Resolves a cell's collision boxes in world coordinates. */
 export const blockShapesAt = (
-  options: ResolveOptions,
+  options: BlockShapeOptions,
   bx: number,
   by: number,
   bz: number,
