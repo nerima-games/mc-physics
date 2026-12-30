@@ -1,5 +1,11 @@
 # @nerima-games/mc-physics
 
+## 0.7.1
+
+### Patch Changes
+
+- [#77](https://github.com/nerima-games/mc-physics/pull/77) [`c5abd87`](https://github.com/nerima-games/mc-physics/commit/c5abd87b289c0627c0a59cca18089ef7cd1375a4) - Resolve brewing stands and cauldrons as compound collision shapes.
+
 ## 0.7.0
 
 ### Minor Changes
