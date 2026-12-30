@@ -13,13 +13,14 @@
  *   physics-no-block-id-name-checks
  */
 import { isDeepStrictEqual } from 'node:util'
-import { Option, Result } from 'effect'
+import { Option, Result, Schema } from 'effect'
 import { describe, expect, it, vi } from 'vitest'
 import * as fc from 'fast-check'
 import {
   BlockAxis,
   AIR_BLOCK_ID,
   BlockId,
+  EncodedBlockStateSchema,
   PositionAxis,
   blockIdOf,
   blockStateDefinitionOf,
@@ -381,7 +382,8 @@ describe('brewing stand and cauldron collision shapes', () => {
         }
       }
     }
-    for (const level of [1, 2, 3]) {
+    const levels: ReadonlyArray<NonNullable<BlockStateValues['level']>> = [1, 2, 3]
+    for (const level of levels) {
       expect(kernelStateShapeTuples('water_cauldron', { level })).toEqual(kernelStateShapeTuples('cauldron'))
     }
   })
@@ -396,7 +398,8 @@ describe('brewing stand and cauldron collision shapes', () => {
       halfHeight: HalfHeight(0.1),
     })
     expect(unwrap(blockShapesAtResult(options, 0, 0, 0))).toEqual([])
-    expect(Result.isFailure(kernelBlockStateForCell(blockId, 0xffff_ffff))).toBe(true)
+    const reservedState = Schema.decodeUnknownSync(EncodedBlockStateSchema)(0xffff_ffff)
+    expect(Result.isFailure(kernelBlockStateForCell(blockId, reservedState))).toBe(true)
   })
 })
 
