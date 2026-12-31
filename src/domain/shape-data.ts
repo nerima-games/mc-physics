@@ -77,6 +77,10 @@ const BREWING_STAND_SHAPE: ReadonlyArray<AABB> = [
   localBox(SEVEN_SIXTEENTHS, TWO_SIXTEENTHS, SEVEN_SIXTEENTHS, NINE_SIXTEENTHS, FOURTEEN_SIXTEENTHS, NINE_SIXTEENTHS),
 ]
 
+const LILY_PAD_SHAPE = localBox(ONE_SIXTEENTH, 0, ONE_SIXTEENTH, FIFTEEN_SIXTEENTHS, ONE_SIXTEENTH + HALF_PIXEL, FIFTEEN_SIXTEENTHS)
+const REDSTONE_COMPONENT_SHAPE = localBox(0, 0, 0, 1, TWO_SIXTEENTHS, 1)
+const WITHER_SKELETON_SKULL_SHAPE = localBox(FOUR_SIXTEENTHS, 0, FOUR_SIXTEENTHS, TWELVE_SIXTEENTHS, HALF_BLOCK, TWELVE_SIXTEENTHS)
+
 const CAULDRON_SHAPE: ReadonlyArray<AABB> = [
   localBox(0, THREE_SIXTEENTHS, 0, 1, FOUR_SIXTEENTHS, 1),
   localBox(FOURTEEN_SIXTEENTHS, THREE_SIXTEENTHS, 0, 1, 1, 1),
@@ -92,6 +96,16 @@ const CAULDRON_SHAPE: ReadonlyArray<AABB> = [
   localBox(FOURTEEN_SIXTEENTHS, 0, 0, 1, 1, FOUR_SIXTEENTHS),
   localBox(0, 0, TWELVE_SIXTEENTHS, TWO_SIXTEENTHS, 1, 1),
 ]
+
+const FIXED_KERNEL_SHAPES = new Map<BlockType, BlockShape>([
+  ['lily_pad', LILY_PAD_SHAPE],
+  ['repeater', REDSTONE_COMPONENT_SHAPE],
+  ['comparator', REDSTONE_COMPONENT_SHAPE],
+  ['wither_skeleton_skull', WITHER_SKELETON_SKULL_SHAPE],
+  ['brewing_stand', BREWING_STAND_SHAPE],
+  ['cauldron', CAULDRON_SHAPE],
+  ['water_cauldron', CAULDRON_SHAPE],
+])
 
 /** The shape a full block occupies within its own cell: the whole unit cube. */
 export const FULL_BLOCK_SHAPE: AABB = {
@@ -760,12 +774,11 @@ export const blockShapeForKernelState = (
   blockType: BlockType,
   state: EffectiveBlockStateValues,
 ): BlockShape | null | undefined => {
+  const fixedShape = FIXED_KERNEL_SHAPES.get(blockType)
+  if (typeof fixedShape !== 'undefined') {
+    return fixedShape
+  }
   switch (blockType) {
-    case 'brewing_stand':
-      return BREWING_STAND_SHAPE
-    case 'cauldron':
-    case 'water_cauldron':
-      return CAULDRON_SHAPE
     case 'piston':
     case 'sticky_piston':
       return pistonShapeForState(state)

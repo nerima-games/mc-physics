@@ -338,6 +338,80 @@ const kernelStateShapeTuples = (
   return tuplesOfAABBs(unwrap(blockShapesAtResult(options, 0, 0, 0)))
 }
 
+describe('nightly step collision shapes', () => {
+  const cases = [
+    { type: 'lily_pad', box: [1 / 16, 0, 1 / 16, 15 / 16, 1.5 / 16, 15 / 16], height: 1.5 / 16 },
+    { type: 'repeater', box: [0, 0, 0, 1, 2 / 16, 1], height: 2 / 16 },
+    { type: 'comparator', box: [0, 0, 0, 1, 2 / 16, 1], height: 2 / 16 },
+    { type: 'wither_skeleton_skull', box: [4 / 16, 0, 4 / 16, 12 / 16, 8 / 16, 12 / 16], height: 8 / 16 },
+  ] as const
+
+  it.each(cases)('resolves translated coordinates for $type and leaves adjacent air empty', ({ type, box }) => {
+    const id = blockIdFor(type)
+    const options = resolveOptionsFromKernel({
+      blockIdAt: (x, y, z) => x === 2 && y === 3 && z === -1 ? id : null,
+      blockStateAt: () => undefined,
+      halfWidth: BlockLength(0.3),
+      halfHeight: HALF_H,
+    })
+    expect(tuplesOfAABBs(unwrap(blockShapesAtResult(options, 2, 3, -1)))).toEqual([
+      [box[0] + 2, box[1] + 3, box[2] - 1, box[3] + 2, box[4] + 3, box[5] - 1],
+    ])
+    expect(unwrap(blockShapesAtResult(options, 2, 3, 0))).toEqual([])
+  })
+
+  it('keeps each shape across all supported block states', () => {
+    for (const facing of ['north', 'south', 'west', 'east'] as const) {
+      for (const powered of [false, true]) {
+        for (const delay of [1, 2, 3, 4] as const) {
+          for (const locked of [false, true]) {
+            expect(kernelStateShapeTuples('repeater', { facing, powered, delay, locked })).toEqual([cases[1].box])
+          }
+        }
+        for (const mode of ['compare', 'subtract'] as const) {
+          expect(kernelStateShapeTuples('comparator', { facing, powered, mode })).toEqual([cases[2].box])
+        }
+      }
+    }
+    for (const powered of [false, true]) {
+      for (const rotation of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15] as const) {
+        expect(kernelStateShapeTuples('wither_skeleton_skull', { powered, rotation })).toEqual([cases[3].box])
+      }
+    }
+    expect(kernelStateShapeTuples('lily_pad', {})).toEqual([cases[0].box])
+  })
+
+  it.each(cases)('walks up and past $type while missing it outside its space', ({ type, height }) => {
+    const id = blockIdFor(type)
+    const stone = blockIdFor('stone')
+    const options = resolveOptionsFromKernel({
+      blockIdAt: (x, y, z) => {
+        if (y === 0) return stone
+        return x === 1 && y === 1 && z === 0 ? id : null
+      },
+      blockStateAt: () => undefined,
+      halfWidth: HALF_W,
+      halfHeight: HALF_H,
+      stepHeight: BlockLength(0.6),
+    })
+    const walk = (z: number) => {
+      let body = standingOn(0, { x: 0.2, z, vx: 3 })
+      let peak = Number(body.y) - Number(HALF_H)
+      for (let tick = 0; tick < 20; tick++) {
+        body = stepBody(body, DT, options).body
+        peak = Math.max(peak, Number(body.y) - Number(HALF_H))
+      }
+      return { body, peak }
+    }
+    const across = walk(0.5)
+    const outside = walk(1.4)
+    expect(across.peak).toBeCloseTo(1 + height, 8)
+    expect(across.body.x).toBeGreaterThan(2.3)
+    expect(outside.peak).toBeCloseTo(1, 8)
+    expect(outside.body.x).toBeGreaterThan(2.3)
+  })
+})
+
 describe('brewing stand and cauldron collision shapes', () => {
   it('matches the extracted brewing stand boxes', () => {
     expect(kernelStateShapeTuples('brewing_stand')).toEqual([
