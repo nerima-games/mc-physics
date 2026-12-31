@@ -385,7 +385,10 @@ describe('nightly step collision shapes', () => {
     const id = blockIdFor(type)
     const stone = blockIdFor('stone')
     const options = resolveOptionsFromKernel({
-      blockIdAt: (x, y, z) => y === 0 ? stone : x === 1 && y === 1 && z === 0 ? id : null,
+      blockIdAt: (x, y, z) => {
+        if (y === 0) return stone
+        return x === 1 && y === 1 && z === 0 ? id : null
+      },
       blockStateAt: () => undefined,
       halfWidth: HALF_W,
       halfHeight: HALF_H,
