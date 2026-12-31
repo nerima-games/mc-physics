@@ -1,5 +1,11 @@
 # @nerima-games/mc-physics
 
+## 0.8.1
+
+### Patch Changes
+
+- Correct collision shapes for lily pads, repeaters, comparators, and wither skeleton skulls.
+
 ## 0.8.0
 
 ### Minor Changes
