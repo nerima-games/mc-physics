@@ -77,6 +77,10 @@ const BREWING_STAND_SHAPE: ReadonlyArray<AABB> = [
   localBox(SEVEN_SIXTEENTHS, TWO_SIXTEENTHS, SEVEN_SIXTEENTHS, NINE_SIXTEENTHS, FOURTEEN_SIXTEENTHS, NINE_SIXTEENTHS),
 ]
 
+const LILY_PAD_SHAPE = localBox(ONE_SIXTEENTH, 0, ONE_SIXTEENTH, FIFTEEN_SIXTEENTHS, ONE_SIXTEENTH + HALF_PIXEL, FIFTEEN_SIXTEENTHS)
+const REDSTONE_COMPONENT_SHAPE = localBox(0, 0, 0, 1, TWO_SIXTEENTHS, 1)
+const WITHER_SKELETON_SKULL_SHAPE = localBox(FOUR_SIXTEENTHS, 0, FOUR_SIXTEENTHS, TWELVE_SIXTEENTHS, HALF_BLOCK, TWELVE_SIXTEENTHS)
+
 const CAULDRON_SHAPE: ReadonlyArray<AABB> = [
   localBox(0, THREE_SIXTEENTHS, 0, 1, FOUR_SIXTEENTHS, 1),
   localBox(FOURTEEN_SIXTEENTHS, THREE_SIXTEENTHS, 0, 1, 1, 1),
@@ -761,6 +765,13 @@ export const blockShapeForKernelState = (
   state: EffectiveBlockStateValues,
 ): BlockShape | null | undefined => {
   switch (blockType) {
+    case 'lily_pad':
+      return LILY_PAD_SHAPE
+    case 'repeater':
+    case 'comparator':
+      return REDSTONE_COMPONENT_SHAPE
+    case 'wither_skeleton_skull':
+      return WITHER_SKELETON_SKULL_SHAPE
     case 'brewing_stand':
       return BREWING_STAND_SHAPE
     case 'cauldron':
