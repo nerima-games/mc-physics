@@ -775,7 +775,9 @@ export const blockShapeForKernelState = (
   state: EffectiveBlockStateValues,
 ): BlockShape | null | undefined => {
   const fixedShape = FIXED_KERNEL_SHAPES.get(blockType)
-  if (fixedShape !== undefined) return fixedShape
+  if (typeof fixedShape !== 'undefined') {
+    return fixedShape
+  }
   switch (blockType) {
     case 'piston':
     case 'sticky_piston':
