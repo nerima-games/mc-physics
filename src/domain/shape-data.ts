@@ -97,6 +97,16 @@ const CAULDRON_SHAPE: ReadonlyArray<AABB> = [
   localBox(0, 0, TWELVE_SIXTEENTHS, TWO_SIXTEENTHS, 1, 1),
 ]
 
+const FIXED_KERNEL_SHAPES = new Map<BlockType, BlockShape>([
+  ['lily_pad', LILY_PAD_SHAPE],
+  ['repeater', REDSTONE_COMPONENT_SHAPE],
+  ['comparator', REDSTONE_COMPONENT_SHAPE],
+  ['wither_skeleton_skull', WITHER_SKELETON_SKULL_SHAPE],
+  ['brewing_stand', BREWING_STAND_SHAPE],
+  ['cauldron', CAULDRON_SHAPE],
+  ['water_cauldron', CAULDRON_SHAPE],
+])
+
 /** The shape a full block occupies within its own cell: the whole unit cube. */
 export const FULL_BLOCK_SHAPE: AABB = {
   maxX: PositionAxis(1),
@@ -764,19 +774,9 @@ export const blockShapeForKernelState = (
   blockType: BlockType,
   state: EffectiveBlockStateValues,
 ): BlockShape | null | undefined => {
+  const fixedShape = FIXED_KERNEL_SHAPES.get(blockType)
+  if (fixedShape !== undefined) return fixedShape
   switch (blockType) {
-    case 'lily_pad':
-      return LILY_PAD_SHAPE
-    case 'repeater':
-    case 'comparator':
-      return REDSTONE_COMPONENT_SHAPE
-    case 'wither_skeleton_skull':
-      return WITHER_SKELETON_SKULL_SHAPE
-    case 'brewing_stand':
-      return BREWING_STAND_SHAPE
-    case 'cauldron':
-    case 'water_cauldron':
-      return CAULDRON_SHAPE
     case 'piston':
     case 'sticky_piston':
       return pistonShapeForState(state)
